@@ -125,9 +125,9 @@ def _flush_session_to_disk() -> None:
             md_lines.append(f"**Model:** `{turn['metrics']['model_name']}` | **Duration:** `{turn['metrics']['duration_seconds']}s` | **Tokens:** In `{turn['metrics']['input_tokens']}` / Out `{turn['metrics']['output_tokens']}` (Total: `{turn['metrics']['total_tokens']}`)")
             md_lines.append(f"")
             md_lines.append(f"### User Input")
-            md_lines.append(f"```text")
+            # md_lines.append(f"```text")
             md_lines.append(turn['user_input'])
-            md_lines.append(f"```")
+            # md_lines.append(f"```")
             md_lines.append(f"")
 
             if turn['tool_calls']:
@@ -147,9 +147,9 @@ def _flush_session_to_disk() -> None:
                 md_lines.append(f"")
 
             md_lines.append(f"### Agent Output")
-            md_lines.append(f"```text")
+            # md_lines.append(f"```text")
             md_lines.append(turn['agent_output'])
-            md_lines.append(f"```")
+            # md_lines.append(f"```")
             md_lines.append(f"")
 
             if turn['error']:
