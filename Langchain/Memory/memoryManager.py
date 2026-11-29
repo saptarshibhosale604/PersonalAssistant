@@ -163,7 +163,7 @@ def _extract_and_update(
         added_lines = new_lines[len(existing_lines):] if len(new_lines) > len(existing_lines) else []
         
         _write_file(memory_path, new_content + "\n")
-        print(f"[MemoryManager] Updated {memory_type} memory at {memory_path}")
+        # print(f"[MemoryManager] Updated {memory_type} memory at {memory_path}")
         
         # Log the exact new facts added
         if added_lines:
