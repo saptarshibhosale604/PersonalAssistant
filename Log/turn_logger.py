@@ -269,3 +269,14 @@ def end_turn() -> Optional[Dict[str, Any]]:
 def set_json_sidecar_enabled(enabled: bool) -> None:
     """Legacy helper for backward compatibility."""
     pass
+
+
+def get_session_turns() -> List[Dict[str, Any]]:
+    """Return a copy of all recorded session turns.
+
+    Used by the memory manager in per-session mode to build a bulk
+    conversation context from every turn in the current session.
+    """
+    with _turn_lock:
+        return list(_session_turns)
+

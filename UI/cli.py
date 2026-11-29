@@ -24,7 +24,8 @@ import UI.modesManager as modesManager
 import UserContext.userContext as UserContext
 from Log.custom_logger import logger
 from Log.log_utils import PrintFunctionName
-from Log.turn_logger import begin_turn, end_turn, set_agent_output, add_usage
+from Log.turn_logger import begin_turn, end_turn, set_agent_output, add_usage, get_session_turns
+from Langchain.Memory.memoryManager import update_memory
 
 # ---- Skill System Imports ----
 try:
@@ -52,6 +53,45 @@ LIST_SLEEP_CALLS = ["sleep now", "go to sleep", "we are done", "got it"]
 THREAD_ID = 0          # Memory Id for the agent graph
 USER_INPUT_COUNT = 0   # Tracks number of loops through Main()
 is_terminal_active = False # Tracks whether interactive terminal command mode is active
+
+
+@PrintFunctionName
+def _run_session_memory_update() -> None:
+    """
+    Per-session memory update hook.
+    Called on /new and Ctrl+C when mode-memory-update is 'per-session'.
+    Collects all turns from the current session and runs memory extraction.
+    """
+    mode = GetModeValue("mode-memory-update")
+    if mode != "per-session":
+        return
+
+    turns = get_session_turns()
+    if not turns:
+        logger.info("[Memory] No turns in session; skipping per-session memory update.")
+        return
+
+    # Build conversation context from all turns
+    context_parts = []
+    for turn in turns:
+        user_in = turn.get("user_input", "")
+        agent_out = turn.get("agent_output", "")
+        if user_in:
+            context_parts.append(f"User: {user_in}")
+        if agent_out and agent_out != "(No output or command handled)":
+            context_parts.append(f"Assistant: {agent_out}")
+
+    conversation_context = "\n".join(context_parts)
+    if not conversation_context.strip():
+        logger.info("[Memory] Empty conversation context; skipping per-session memory update.")
+        return
+
+    logger.info(f"[Memory] Running per-session memory update on {len(turns)} turns...")
+    result = update_memory(conversation_context)
+    if result.get("user_updated") or result.get("project_updated"):
+        print(f"\n[Memory] Session memory updated: user={result.get('user_updated')}, project={result.get('project_updated')}")
+    else:
+        print("\n[Memory] Session memory update completed (no new facts).")
 
 MODE_CONFIG_FILE_PATH = "./UI/modesConfig.json"
 MODE_CONFIG_SANDBOX_FILE_PATH = "./UI/modesConfigSandbox.json"
@@ -302,6 +342,7 @@ def BasicCmdsSlash(userInput: str) -> bool:
         print("  /terminal start          : Enters interactive terminal command mode.")
         print("  /terminal stop           : Exits interactive terminal command mode.")
         print("  /reset                   : Deletes and re-initializes the active mode configuration file.")
+        print("  /memory <value>          : Sets the memory update mode (per-turn, per-session, off). Updates user-memory.md and project-memory.md.")
         print("  /exit                    : Safely shuts down the Personal Assistant CLI application and flushes logs.")
         print()
         print("  --- Skill Auto-Detection ---")
@@ -408,6 +449,10 @@ def BasicCmdsSlash(userInput: str) -> bool:
     elif command == "/new":
         # tools = toolsManager.Main(value)
         print("toolsManager: New session initializing...")
+
+        # ── Per-session memory update (before resetting) ──
+        _run_session_memory_update()
+
         global THREAD_ID, _os_prefix_added
         THREAD_ID += 1
         _os_prefix_added = False  # Reset OS prefix flag for new session
@@ -644,6 +689,32 @@ def BasicCmdsSlash(userInput: str) -> bool:
             else:
                 print("Invalid input. Please enter a valid number or 'q'.")
 
+        return True
+
+    # --------------------------------------------------
+    # Memory Update Mode
+    # --------------------------------------------------
+
+    elif command == "/memory":
+        if value in ("per-turn", "per-session", "off"):
+            UpdateModeValue("mode-memory-update", value)
+            FormatMessageTypes("SystemMessage")
+            print(f"Memory update mode set to: {value}")
+            if value == "per-turn":
+                print("  -> user-memory.md and project-memory.md will be updated after every turn.")
+            elif value == "per-session":
+                print("  -> user-memory.md and project-memory.md will be updated at end of session (/new or Ctrl+C).")
+            else:
+                print("  -> Automatic memory updates disabled.")
+            print()
+        else:
+            current = GetModeValue("mode-memory-update")
+            FormatMessageTypes("SystemMessage")
+            print(f"Usage: /memory <per-turn|per-session|off>  (current: {current})")
+            print("  per-turn    : Update memory files after every turn")
+            print("  per-session : Update memory files at end of session (/new or Ctrl+C)")
+            print("  off         : Disable automatic memory updates")
+            print()
         return True
 
     # --------------------------------------------------
@@ -1101,6 +1172,24 @@ def Main() -> None:
             # Always end the turn to write the log block
             end_turn()
 
+            # ── Per-turn memory update hook ──
+            # Skip slash commands; only run when mode is 'per-turn'
+            if userInput and not userInput.strip().startswith("/"):
+                mode = GetModeValue("mode-memory-update")
+                if mode == "per-turn":
+                    # Get the just-completed turn
+                    from Log.turn_logger import get_session_turns
+                    turns = get_session_turns()
+                    if turns:
+                        last_turn = turns[-1]
+                        user_in = last_turn.get("user_input", "")
+                        agent_out = last_turn.get("agent_output", "")
+                        if user_in or agent_out:
+                            context = f"User: {user_in}\nAssistant: {agent_out}"
+                            result = update_memory(context)
+                            if result.get("user_updated") or result.get("project_updated"):
+                                print(f"\n[Memory] Turn memory updated: user={result.get('user_updated')}, project={result.get('project_updated')}")
+
 
 if __name__ == "__main__":
     WelcomeUser()
@@ -1108,6 +1197,8 @@ if __name__ == "__main__":
         try:
             Main()
         except KeyboardInterrupt:
+            # ── Per-session memory update on Ctrl+C ──
+            _run_session_memory_update()
             print("\nExiting Personal Assistant CLI...")
             print(f"Log file: {os.path.abspath(logger.handlers[0].baseFilename)}")
             sys.exit(0)

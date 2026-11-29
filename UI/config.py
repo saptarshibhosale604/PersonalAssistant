@@ -16,7 +16,8 @@ defaultConfig = {
     'mode-tools': 'update',
     'mode-reset': 'now',
     'mode-os': 'windows',
-    'mode-skill-detection': 'keyword'
+    'mode-skill-detection': 'keyword',
+    'mode-memory-update': 'off'
 }
 
 modeConfigInitializationJson = {
@@ -122,6 +123,14 @@ modeConfigInitializationJson = {
             'embedding': 'Semantic embedding matching (requires sentence-transformers)',
             'hybrid': 'Keyword first, embedding fallback (best accuracy)'
         }
+    },
+    'mode-memory-update': {
+        'current': 'off',
+        'allowed': {
+            'per-turn': 'Update user-memory and project-memory automatically every turn',
+            'per-session': 'Update user-memory and project-memory at end of session (/new or Ctrl+C)',
+            'off': 'Disable automatic memory updates'
+        }
     }
 }
 
@@ -136,7 +145,8 @@ presetDevelopment = {
     'mode-tools': 'get',
     'mode-reset': 'now',
     'mode-os': 'windows',
-    'mode-skill-detection': 'keyword'
+    'mode-skill-detection': 'keyword',
+    'mode-memory-update': 'off'
 }
 
 # Preset 2: Production Mode
@@ -150,7 +160,8 @@ presetProduction = {
     'mode-tools': 'update',
     'mode-reset': 'now',
     'mode-os': 'windows',
-    'mode-skill-detection': 'hybrid'
+    'mode-skill-detection': 'hybrid',
+    'mode-memory-update': 'per-session'
 }
 
 # Preset 3: Testing Mode
@@ -164,7 +175,8 @@ presetTesting = {
     'mode-tools': 'get',
     'mode-reset': 'now',
     'mode-os': 'windows',
-    'mode-skill-detection': 'embedding'
+    'mode-skill-detection': 'embedding',
+    'mode-memory-update': 'off'
 }
 
 PRESETS = {

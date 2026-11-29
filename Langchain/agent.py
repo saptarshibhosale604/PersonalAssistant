@@ -290,48 +290,71 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
 
     # logger.debug(f"Agent UpdateAgent Changing LLM: modeLLM: {modeLLM}, modeCurrentLLM: {MODE_CURRENT_LLM}")
     MODE_CURRENT_LLM = modeLLM
+    LLM = _build_llm_for_mode(modeLLM)
+
+    # Get TTS mode from config
+    try:
+        from UI.cli import GetModeValue
+        tts_mode = GetModeValue("mode-output")
+    except:
+        tts_mode = "text"
+    
+    AGENT = BuildAgent(skill_prompt, tts_mode)
+
+
+def _build_llm_for_mode(modeLLM: str):
+    """Factory: return a ChatModel instance for the given mode name.
+
+    Also sets the global TOOLS list as a side-effect (some modes need
+    tools, some don't).  Extracted from UpdateAgent so that other
+    subsystems (e.g. memoryManager) can build an LLM without touching
+    the global AGENT/CHECKPOINTER.
+    """
+    global TOOLS
+
+    llm = None
 
     if modeLLM == "local-1b":
-        LLM = ChatOllama(
+        llm = ChatOllama(
             model="llama3.2:1b", streaming=True, max_tokens=DEFAULT_MAX_TOKENS,
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
         )
         TOOLS = []
 
     elif modeLLM == "local-3b":
-        LLM = ChatOllama(
+        llm = ChatOllama(
             model="llama3.2", streaming=True, max_tokens=DEFAULT_MAX_TOKENS,
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
         )
 
     elif modeLLM == "local-4b-no-tools":
-        LLM = ChatOllama(
+        llm = ChatOllama(
             model="qwen3.5:4b", streaming=True, max_tokens=DEFAULT_MAX_TOKENS,
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES, reasoning=False,
         )
         TOOLS = []
 
     elif modeLLM == "local-4b":
-        LLM = ChatOllama(
+        llm = ChatOllama(
             model="qwen3.5:4b", streaming=True, max_tokens=DEFAULT_MAX_TOKENS,
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES, reasoning=False,
         )
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "local-7b-raw":
-        LLM = ChatOllama(
+        llm = ChatOllama(
             model="llama2-uncensored:7b", streaming=True, max_tokens=DEFAULT_MAX_TOKENS,
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
         )
 
     elif modeLLM == "local-7b-vision":
-        LLM = ChatOllama(
+        llm = ChatOllama(
             model="llava:7b", streaming=True, max_tokens=DEFAULT_MAX_TOKENS,
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
         )
 
     elif modeLLM == "globalChatgpt01":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="gpt-5.5", streaming=False, max_tokens=DEFAULT_MAX_TOKENS,  # plan generation
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
             http_client=_get_proxy_free_client(),
@@ -339,7 +362,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalChatgpt02":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="gpt-5.4", streaming=False, max_tokens=DEFAULT_MAX_TOKENS,  # plan execution
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
             http_client=_get_proxy_free_client(),
@@ -347,7 +370,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalGemini01":
-        LLM = ChatGoogleGenerativeAI(
+        llm = ChatGoogleGenerativeAI(
             # model="gemini-2.0-flash",
             # google_api_key="AIzaSyBPH-0Dd5e2Heu8lFs1rCci8ZdGxnr_ZvE",  # hardcoded key, do not use; now read from GOOGLE_API_KEY env var
             model="gemini-3.6-flash", max_tokens=DEFAULT_MAX_TOKENS,  # best: planning + complex tool tasks
@@ -356,7 +379,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalGemini02":
-        LLM = ChatGoogleGenerativeAI(
+        llm = ChatGoogleGenerativeAI(
             model="gemini-3.5-flash-lite", max_tokens=DEFAULT_MAX_TOKENS,  # 2nd best: fast, quick Q&A + simple tools
             max_retries=DEFAULT_MAX_RETRIES,
             # temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
@@ -365,7 +388,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
 
 
     elif modeLLM == "globalGemini03":
-        LLM = ChatGoogleGenerativeAI(
+        llm = ChatGoogleGenerativeAI(
             model="gemini-3.5-flash", max_tokens=DEFAULT_MAX_TOKENS,  # 2nd best: fast, quick Q&A + simple tools
             max_retries=DEFAULT_MAX_RETRIES,
             # temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
@@ -373,7 +396,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalMistral01":
-        LLM = ChatMistralAI(
+        llm = ChatMistralAI(
             # model="mistral-small-latest", api_key=os.environ.get("MISTRAL_API_KEY"),
             # model="ministral-14b-2512", api_key=os.environ.get("MISTRAL_API_KEY"),
             # model="labs-leanstral-2603", api_key=os.environ.get("MISTRAL_API_KEY"),
@@ -384,7 +407,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalMistral02":
-        LLM = ChatMistralAI(
+        llm = ChatMistralAI(
             # model="ministral-8b-latest", api_key=os.environ.get("MISTRAL_API_KEY"),
             model="ministral-8b-latest",
             max_tokens=DEFAULT_MAX_TOKENS,
@@ -393,7 +416,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalGroq01":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="openai/gpt-oss-120b", base_url="https://api.groq.com/openai/v1",
             # api_key=os.environ.get("GROQ_API_KEY"), streaming=True,
             streaming=False,
@@ -404,7 +427,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalGroq02":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="qwen/qwen3.8-27b", base_url="https://api.groq.com/openai/v1",
             # api_key=os.environ.get("GROQ_API_KEY"), streaming=True,
             streaming=False,
@@ -415,7 +438,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalOpenRouter01":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="nvidia/nemotron-3-ultra-550b-a55b:free", base_url="https://openrouter.ai/api/v1",
             streaming=False,
             # api_key=os.environ.get("OPENROUTER_API_KEY"), streaming=True,
@@ -426,7 +449,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalOpenRouter02":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="nvidia/nemotron-3.5-lightning:free", base_url="https://openrouter.ai/api/v1",
             # api_key=os.environ.get("OPENROUTER_API_KEY"), streaming=True,
             streaming=False,
@@ -437,7 +460,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalNvidia01":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="nvidia/nemotron-3-ultra-550b-a55b", base_url="https://integrate.api.nvidia.com/v1",
             api_key=os.environ.get("NVIDIA_API_KEY"), streaming=False,
             # streaming=True,
@@ -448,7 +471,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalNvidia02":
-        LLM = ChatOpenAI(
+        llm = ChatOpenAI(
             model="mistralai/mistral-large-2-instruct", base_url="https://integrate.api.nvidia.com/v1",
             # api_key=os.environ.get("NVIDIA_API_KEY"), streaming=True,
             streaming=False,
@@ -466,7 +489,7 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
             temperature=DEFAULT_TEMPERATURE,
             max_retries=DEFAULT_MAX_RETRIES,
         )
-        LLM = ChatHuggingFace(llm=llm_endpoint)
+        llm = ChatHuggingFace(llm=llm_endpoint)
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalHuggingFace02":
@@ -477,20 +500,14 @@ def UpdateAgent(modeLLM: str, skill_prompt: str = None) -> None:
             temperature=DEFAULT_TEMPERATURE,
             max_retries=DEFAULT_MAX_RETRIES,
         )
-        LLM = ChatHuggingFace(llm=llm_endpoint)
+        llm = ChatHuggingFace(llm=llm_endpoint)
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     else:
-        logger.warning(f"Unknown mode-llm '{modeLLM}' (names are case-sensitive); keeping previous LLM: {type(LLM).__name__}")
+        logger.warning(f"Unknown mode-llm '{modeLLM}' (names are case-sensitive); keeping previous LLM.")
+        return LLM  # return the existing global LLM
 
-    # Get TTS mode from config
-    try:
-        from UI.cli import GetModeValue
-        tts_mode = GetModeValue("mode-output")
-    except:
-        tts_mode = "text"
-    
-    AGENT = BuildAgent(skill_prompt, tts_mode)
+    return llm
 
 
 @PrintFunctionName
