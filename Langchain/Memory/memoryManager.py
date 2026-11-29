@@ -125,6 +125,7 @@ def _extract_and_update(
 
     try:
         llm = _build_llm()
+        # print(f"MemoryManager.py prompt: {prompt}")
         response = llm.invoke(prompt)
         # new_content = response.content if hasattr(response, "content") else str(response)
         raw_content = response.content if hasattr(response, "content") else str(response)
@@ -150,11 +151,37 @@ def _extract_and_update(
 
         # Only write if content actually changed
         if new_content.strip() == existing.strip():
-            logger.info(f"[MemoryManager] No new facts for {memory_type}; file unchanged.")
+            print(f"[MemoryManager] No new facts for {memory_type}; file unchanged.")
             return False
 
+        # Calculate the diff - what new facts were added
+        existing_lines = existing.strip().split('\n')
+        new_lines = new_content.strip().split('\n')
+        
+        # Find new lines that weren't in existing (simple approach: lines after existing content)
+        # Since we append to existing, new facts are the lines beyond the original length
+        added_lines = new_lines[len(existing_lines):] if len(new_lines) > len(existing_lines) else []
+        
         _write_file(memory_path, new_content + "\n")
-        logger.info(f"[MemoryManager] Updated {memory_type} memory at {memory_path}")
+        print(f"[MemoryManager] Updated {memory_type} memory at {memory_path}")
+        
+        # Log the exact new facts added
+        if added_lines:
+            print(f"[MemoryManager] New {memory_type} facts added:")
+            for line in added_lines:
+                line = line.strip()
+                if line:  # Only log non-empty lines
+                    print(f"  + {line}")
+        else:
+            # Fallback: show the tail of new content if line counting fails
+            new_chars = new_content[len(existing):].strip()
+            if new_chars:
+                print(f"[MemoryManager] New {memory_type} data appended:")
+                for line in new_chars.split('\n'):
+                    line = line.strip()
+                    if line:
+                        print(f"  + {line}")
+        
         return True
 
     except Exception as e:
@@ -179,7 +206,7 @@ def update_memory(conversation_context: str) -> dict:
     if not conversation_context or not conversation_context.strip():
         return {"user_updated": False, "project_updated": False}
 
-    logger.info("[MemoryManager] Starting memory extraction…")
+    print("[MemoryManager] Starting memory extraction…")
 
     user_ok = _extract_and_update(
         USER_MEMORY_PATH,
@@ -195,5 +222,5 @@ def update_memory(conversation_context: str) -> dict:
         conversation_context=conversation_context,
     )
 
-    logger.info(f"[MemoryManager] Done. user_updated={user_ok}, project_updated={project_ok}")
+    print(f"[MemoryManager] Done. user_updated={user_ok}, project_updated={project_ok}")
     return {"user_updated": user_ok, "project_updated": project_ok}
