@@ -200,7 +200,18 @@ def EditFile(file_path: str, old_string: str, new_string: str) -> str:
 # --------------------------------------------------------------------------
 # ENHANCED BASH EXECUTION TOOLS
 # --------------------------------------------------------------------------
-@tool("toolExecuteBash", description="Execute non-interactive shell commands inside the workspace directory with robust timeout handling and process tree termination.")
+def _get_bash_description() -> str:
+    """Dynamically determine toolExecuteBash description based on mode-os configuration."""
+    try:
+        from UI.cli import GetModeValue
+        mode_os = GetModeValue("mode-os")
+        if mode_os == "windows":
+            return "Execute non-interactive PowerShell/CMD commands inside the workspace directory with robust timeout handling and process tree termination."
+    except Exception:
+        pass
+    return "Execute non-interactive shell commands inside the workspace directory with robust timeout handling and process tree termination."
+
+@tool("toolExecuteBash", description=_get_bash_description())
 def ExecuteBash(command: str, timeout: int = 30) -> str:
     """Runs a command with guaranteed process tree termination on timeout.
     

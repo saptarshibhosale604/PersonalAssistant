@@ -71,7 +71,8 @@ Langchain/Tools/ToolsJobSwitchAssist/job_applications.json
 UserContext/
 Log/
 sessions/
-CloudPII/
+CloudPII/*
+!CloudPII/.megaignore
 job_applications.json
 UserContext/
 Log/

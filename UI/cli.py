@@ -366,6 +366,7 @@ def BasicCmdsSlash(userInput: str) -> bool:
         print("Help Startup:")
         print("Available commands:")
         print("  /help or /               : Displays the complete list of available project CLI control commands and current logs.")
+        print("  /update                  : Launches the interactive TUI configuration manager to edit system modes.")
         print()
         print(f"Log file: {os.path.abspath(logger.handlers[0].baseFilename)}")
         print()
@@ -926,17 +927,7 @@ def Input() -> str:
         print(f"Log file: {os.path.abspath(logger.handlers[0].baseFilename)}")
         sys.exit(0)
 
-    # Apply OS mode prefix for Windows on first input (only if it's not a slash command)
-    if userInput and len(userInput.strip()) > 0:
-        modeOS = GetModeValue("mode-os")
-        if modeOS == "windows" and not _os_prefix_added and not userInput.strip().startswith("/"):
-            userInput = "You are using POWERSHELL CMD. \n" + userInput
-            _os_prefix_added = True
-            # logger.info(f"[OS Mode] Applied Windows prefix to first input")
-        elif modeOS == "linux":
-            # Linux mode - no prefix added
-            pass
-
+    # Raw user input is kept clean and untouched. OS context is handled by tool descriptions / system prompts.
     # logger.debug(f"userInput: {userInput}")
     FormatMessageTypes("")
     return userInput
