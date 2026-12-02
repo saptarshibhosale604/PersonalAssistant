@@ -1,1 +1,120 @@
+# PII Data and Credentials
+userPiiData.json
+**/userPiiData.json
+
+TextToSpeech/Data/*
+
+GitSSHAuthentication
+
+Langchain/toolsRequired.txt
+
+Session.vim
+
+__pycache__
+Log/*
+
+!Log/custom_logger.py
+!Log/log_utils.py
+!Log/turn_logger.py
+!Log/SessionLog/
+!Log/SessionLog/*.log
+
+Temp/*
+
+!Temp/llmTemplateScriptGeneration.txt
+
+Langchain/Tools/ToolsProjectBuilder/Project*
+Langchain/Tools/ToolAskGPT/Results
+Langchain/Tools/ToolAskCloud/ToolAskGPT/Results/
+Langchain/Tools/ToolAskGPT/state.json
+Langchain/Tools/ToolAskCloud/ToolAskGPT/state.json
+
+UI/InfoExtractor/Output
+UI/InfoExtractor/lib
+
+state.json.bak
+# where is this state.json is coming from? change its path to exact where it need to be
+
+UI/modesConfigSandbox.json
+UI/modesConfig.json
+
+# Temporary scratch files & backups added per cleanup_plan.md
+delete*.txt
+temp.*
+*.bak
+
+# State files generated dynamically
+state.json
+**/state.json
+**/state.json.bak
+
+# Runtime logs and user session data
+Log/*.log
+Log/SessionLog/*log
+
+Langchain/Tools/ToolsAskCloud/ToolAskGPT/Results
+
+LocalTesting
+
+# Runtime sessions
+sessions/
+UI/WhatsApp/sessions/
+
+
+# env files
+.env
+Langchain/Tools/toolsConfig.json
+Langchain\Tools\toolsConfig.json
+
+# Personal Assistant PII and Local Data
+Langchain/Tools/ToolsJobSwitchAssist/job_applications.json
+UserContext/
+Log/
+sessions/
+CloudPII/*
+!CloudPII/.megaignore
+job_applications.json
+UserContext/
+Log/
+sessions/
+
+excalidraw
+Langchain/Tools/ToolsBlackboard/Drawings/
+reminder.json
+
+# Google Workspace OAuth Credentials & Tokens
+credentials.json
+token.json
+**/credentials.json
+**/token.json
+**/token_*.json
+
+Skill/file
+Plan/
+
+# External GitHub repositories
+Github/
+
+# Testing directories
+Testing/
+TextToSpeech/piper_voices/
+
+# Certificates and Keys (Security)
+*.cer
+*.pem
+*.pfx
+*.p12
+*.crt
+*.key
+
+# Cert/Key generation scripts
+convert_final_cert.ps1
+create_final_cert.ps1
+export_final_cert.ps1
+gen_key.ps1
+
+# Runtime logs and temp files
+*.log
+help_output.txt
+temp.txt
 "UI/WhatsApp/*.png" 
