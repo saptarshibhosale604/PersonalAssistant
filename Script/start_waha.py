@@ -33,7 +33,7 @@ def main():
     
     api_key = os.getenv("WAHA_API_KEY")
     base_url = os.getenv("WAHA_API_URL")
-    session_name = os.getenv("WAHA_SESSION")
+    session_name = os.getenv("WAHA_SESSION", "default")
     bridge_port = os.getenv("WAHA_BRIDGE_PORT")
     webhook_url = f"http://host.docker.internal:{bridge_port}/webhook"
 
@@ -156,20 +156,45 @@ def main():
                     time.sleep(3)
                     continue
                 elif status in ("SCAN_QR_CODE", "PAIRING"):
-                    print("\n[!] WAHA requires WhatsApp authentication (QR Code required)!")
-                    # Fetch screenshot / QR code if available
-                    qr_res = requests.get(
-                        f"{base_url}/api/sessions/{session_name}/auth/qr",
-                        headers={"x-api-key": api_key}
-                    )
-                    if qr_res.status_code == 200:
-                        print("[INFO] QR Code retrieved successfully. Check WAHA dashboard or terminal output.")
-                    print(f"Please scan the QR code via WAHA dashboard at {base_url}")
+                    print(f"\n[!] WAHA requires WhatsApp authentication (QR Code required)!")
+                    print(f"[INFO] Fetching QR Code image / data from WAHA API...")
+                    try:
+                        # Try correct endpoint paths
+                        for qr_url in [
+                            f"{base_url}/api/sessions/{session_name}/auth/qr?format=image",
+                            f"{base_url}/api/auth/qr?session={session_name}&format=image",
+                            f"{base_url}/api/screenshot?session={session_name}"
+                        ]:
+                            qr_res = requests.get(qr_url, headers={"x-api-key": api_key}, timeout=5)
+                            if qr_res.status_code == 200:
+                                qr_path = Path(r"E:\WORK\PROJECT\git\PersonalAssistant\UI\WhatsApp\qr_code.png")
+                                qr_path.write_bytes(qr_res.content)
+                                print(f"[SUCCESS] QR Code saved to: {qr_path.absolute()}")
+                                try:
+                                    os.startfile(str(qr_path.absolute()))
+                                except Exception:
+                                    pass
+                                break
+                    except Exception as qr_err:
+                        print(f"[WARN] Could not automatically download QR image: {qr_err}")
                     
-                    # Wait for user to scan
+                    print(f"Please scan the QR code (opened automatically or via dashboard at {base_url}/dashboard/)")
                     input("Press Enter once you have scanned the QR code and WhatsApp is connected...")
                 else:
                     print(f"[INFO] Status is '{status}'. Waiting 3 seconds...")
+                    time.sleep(3)
+            elif res.status_code == 404:
+                print(f"[INFO] Session '{session_name}' does not exist yet (404). Creating/Starting session via POST...")
+                create_res = requests.post(
+                    f"{base_url}/api/sessions",
+                    headers={"x-api-key": api_key, "Content-Type": "application/json"},
+                    json={"name": session_name, "start": True}
+                )
+                if create_res.status_code in (200, 201):
+                    print(f"[SUCCESS] Session '{session_name}' created and started successfully!")
+                    time.sleep(5)
+                else:
+                    print(f"[WARN] Failed to create session (Status {create_res.status_code}: {create_res.text}). Retrying in 3s...")
                     time.sleep(3)
             else:
                 print(f"[INFO] Waiting for session API... Status code {res.status_code}")

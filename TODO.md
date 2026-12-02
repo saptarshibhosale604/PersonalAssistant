@@ -1,4 +1,6 @@
 - B, improvement, after each tool call the tool should be added in the .log file and then after we get the result the result should get added.
+- B, waha, in the script, at the line F11 y/n. wait for 5 sec, after that go with the default option
+- C, waha, at the start compare WAHA_API_KEY in CloudPII\EnvVars\.env vs UI\WhatsApp\.env and if they are not matching then tell the user what to do
 # TODO List
 
 - A, Implement skill to inspect, auto-fill, and submit Google Forms using active browser DOM and user context PII (See Plan/google_form_autofill_plan.md)
