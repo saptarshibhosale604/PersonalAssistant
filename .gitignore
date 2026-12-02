@@ -117,4 +117,4 @@ gen_key.ps1
 *.log
 help_output.txt
 temp.txt
-"UI/WhatsApp/*.png" 
+UI/WhatsApp/*.png
