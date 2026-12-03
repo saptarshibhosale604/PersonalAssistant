@@ -373,23 +373,22 @@ def _build_llm_for_mode(modeLLM: str):
         llm = ChatGoogleGenerativeAI(
             # model="gemini-2.0-flash",
             # google_api_key="AIzaSyBPH-0Dd5e2Heu8lFs1rCci8ZdGxnr_ZvE",  # hardcoded key, do not use; now read from GOOGLE_API_KEY env var
-            model="gemini-3.6-flash", max_tokens=DEFAULT_MAX_TOKENS,  # best: planning + complex tool tasks
+            model="gemini-3.5-flash-lite", max_tokens=DEFAULT_MAX_TOKENS,  # best: planning + complex tool tasks
             temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
         )
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
     elif modeLLM == "globalGemini02":
         llm = ChatGoogleGenerativeAI(
-            model="gemini-3.5-flash-lite", max_tokens=DEFAULT_MAX_TOKENS,  # 2nd best: fast, quick Q&A + simple tools
+            model="gemini-3.5-flash", max_tokens=DEFAULT_MAX_TOKENS,  # 2nd best: fast, quick Q&A + simple tools
             max_retries=DEFAULT_MAX_RETRIES,
             # temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
         )
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
-
     elif modeLLM == "globalGemini03":
         llm = ChatGoogleGenerativeAI(
-            model="gemini-3.5-flash", max_tokens=DEFAULT_MAX_TOKENS,  # 2nd best: fast, quick Q&A + simple tools
+            model="gemini-3.5-flash-lite", max_tokens=DEFAULT_MAX_TOKENS,  # 2nd best: fast, quick Q&A + simple tools
             max_retries=DEFAULT_MAX_RETRIES,
             # temperature=DEFAULT_TEMPERATURE, max_retries=DEFAULT_MAX_RETRIES,
         )

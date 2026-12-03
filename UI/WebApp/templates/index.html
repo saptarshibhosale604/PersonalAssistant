@@ -1,64 +1,1110 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <title>Rpi Assistant</title>
-    <link rel="stylesheet" href="/static/style.css">
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-</head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RPI Tactical Web UI - Personal Assistant</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0e14;
+            --bg-secondary: #111820;
+            --bg-tertiary: #1a2330;
+            --bg-card: #151d2b;
+            --border-color: #2a3a4a;
+            --border-bright: #3a4f5f;
+            --text-primary: #e8f0f8;
+            --text-secondary: #9ab0c8;
+            --text-muted: #6a7d8f;
+            --accent-primary: #00d4aa;
+            --accent-secondary: #00b894;
+            --accent-glow: rgba(0, 212, 170, 0.4);
+            --accent-warning: #ffb800;
+            --accent-danger: #ff4757;
+            --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+            --font-display: 'Orbitron', sans-serif;
+            --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+            --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+            --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+            --radius-sm: 6px;
+            --radius-md: 10px;
+            --radius-lg: 16px;
+            --transition: all 0.2s ease;
+        }
 
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-mono);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Animated background grid */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 212, 170, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 212, 170, 0.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+            animation: gridMove 20s linear infinite;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        @keyframes gridMove {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(60px, 60px); }
+        }
+
+        /* Header */
+        .tactical-header {
+            background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+            border-bottom: 1px solid var(--border-color);
+            padding: 16px 24px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: var(--shadow-md);
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo-icon {
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, var(--accent-primary), #00997a);
+            border-radius: var(--radius-md);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-display);
+            font-weight: 900;
+            font-size: 1.5rem;
+            color: var(--bg-primary);
+            box-shadow: 0 0 24px var(--accent-glow);
+            animation: pulseGlow 3s ease-in-out infinite;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 24px var(--accent-glow); }
+            50% { box-shadow: 0 0 36px var(--accent-glow), 0 0 48px rgba(0, 212, 170, 0.2); }
+        }
+
+        .logo-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logo-title {
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: 1.25rem;
+            color: var(--text-primary);
+            letter-spacing: 0.5px;
+        }
+
+        .logo-subtitle {
+            font-size: 0.7rem;
+            color: var(--accent-primary);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-weight: 500;
+        }
+
+        .status-indicators {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            font-size: 0.75rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-primary);
+            animation: blink 2s ease-in-out infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .status-dot.warning { background: var(--accent-warning); }
+        .status-dot.danger { background: var(--accent-danger); }
+
+        .model-selector {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .model-selector label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .model-select {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 8px 12px;
+            border-radius: var(--radius-sm);
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: var(--transition);
+            min-width: 200px;
+        }
+
+        .model-select:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 2px var(--accent-glow);
+        }
+
+        .model-select option {
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+        }
+
+        /* Main Chat Area */
+        .chat-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 24px;
+            gap: 16px;
+        }
+
+        .messages-area {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            padding: 8px;
+            padding-bottom: 24px;
+            scroll-behavior: smooth;
+        }
+
+        .messages-area::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .messages-area::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        .messages-area::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+
+        .messages-area::-webkit-scrollbar-thumb:hover {
+            background: var(--border-bright);
+        }
+
+        /* Message Bubbles */
+        .message {
+            display: flex;
+            gap: 12px;
+            max-width: 85%;
+            animation: messageIn 0.3s ease-out;
+        }
+
+        @keyframes messageIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+
+        .message.assistant {
+            align-self: flex-start;
+        }
+
+        .message-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .message.user .message-avatar {
+            background: linear-gradient(135deg, var(--accent-primary), #00997a);
+            color: var(--bg-primary);
+        }
+
+        .message.assistant .message-avatar {
+            background: linear-gradient(135deg, #1a2a3a, #0d1822);
+            color: var(--accent-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .message-content {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 14px 18px;
+            position: relative;
+            line-height: 1.6;
+        }
+
+        .message.user .message-content {
+            border-bottom-right-radius: 4px;
+            background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-card));
+            border-color: var(--accent-primary);
+        }
+
+        .message.assistant .message-content {
+            border-bottom-left-radius: 4px;
+        }
+
+        .message-content pre {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            padding: 12px;
+            overflow-x: auto;
+            margin: 8px 0;
+            font-size: 0.8rem;
+            line-height: 1.5;
+        }
+
+        .message-content code {
+            font-family: var(--font-mono);
+            background: var(--bg-primary);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            color: var(--accent-primary);
+        }
+
+        .message-content pre code {
+            background: transparent;
+            padding: 0;
+            color: var(--text-primary);
+        }
+
+        .message-content ul, .message-content ol {
+            margin: 8px 0;
+            padding-left: 24px;
+        }
+
+        .message-content li {
+            margin: 4px 0;
+        }
+
+        .message-content strong {
+            color: var(--accent-primary);
+        }
+
+        .message-meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-color);
+            font-size: 0.65rem;
+            color: var(--text-muted);
+        }
+
+        .message-time {
+            font-family: var(--font-mono);
+        }
+
+        .message-model {
+            background: var(--bg-tertiary);
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+        }
+
+        /* Typing Indicator */
+        .typing-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 18px;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        .typing-dots {
+            display: flex;
+            gap: 4px;
+        }
+
+        .typing-dots span {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-primary);
+            animation: typingBounce 1.4s ease-in-out infinite;
+        }
+
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typingBounce {
+            0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+            30% { transform: translateY(-6px); opacity: 1; }
+        }
+
+        /* Input Area */
+        .input-area {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 16px;
+            box-shadow: var(--shadow-lg);
+        }
+
+        .input-wrapper {
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+
+        .input-field-container {
+            flex: 1;
+            position: relative;
+        }
+
+        .input-field {
+            width: 100%;
+            min-height: 56px;
+            max-height: 160px;
+            background: var(--bg-primary);
+            border: 2px solid var(--border-color);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-family: var(--font-mono);
+            font-size: 0.95rem;
+            line-height: 1.5;
+            padding: 12px 16px;
+            resize: none;
+            transition: var(--transition);
+        }
+
+        .input-field:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        .input-field::placeholder {
+            color: var(--text-muted);
+        }
+
+        .send-btn {
+            width: 56px;
+            height: 56px;
+            background: linear-gradient(135deg, var(--accent-primary), #00997a);
+            border: none;
+            border-radius: var(--radius-md);
+            color: var(--bg-primary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+            flex-shrink: 0;
+            box-shadow: 0 4px 16px var(--accent-glow);
+        }
+
+        .send-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 24px var(--accent-glow);
+        }
+
+        .send-btn:active {
+            transform: translateY(0);
+        }
+
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .send-btn svg {
+            width: 24px;
+            height: 24px;
+        }
+
+        .input-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 8px 14px;
+            border-radius: var(--radius-sm);
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: var(--transition);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .action-btn:hover {
+            border-color: var(--accent-primary);
+            color: var(--accent-primary);
+            background: var(--bg-tertiary);
+        }
+
+        .action-btn.primary {
+            background: linear-gradient(135deg, var(--accent-primary), #00997a);
+            border-color: transparent;
+            color: var(--bg-primary);
+        }
+
+        .action-btn.primary:hover {
+            box-shadow: 0 0 16px var(--accent-glow);
+        }
+
+        /* Sidebar / Config Panel */
+        .config-toggle {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .config-toggle {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 40px;
+                height: 40px;
+                background: var(--bg-card);
+                border: 1px solid var(--border-color);
+                border-radius: var(--radius-sm);
+                color: var(--text-primary);
+                cursor: pointer;
+            }
+        }
+
+        /* Empty State */
+        .empty-state {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 48px 24px;
+            color: var(--text-muted);
+        }
+
+        .empty-state .icon {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-card));
+            border: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 24px;
+            font-size: 2rem;
+        }
+
+        .empty-state h3 {
+            font-family: var(--font-display);
+            font-size: 1.5rem;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+
+        .empty-state p {
+            max-width: 400px;
+            line-height: 1.6;
+        }
+
+        .empty-state .hint {
+            margin-top: 16px;
+            font-size: 0.8rem;
+            color: var(--accent-primary);
+            font-family: var(--font-mono);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .chat-container {
+                padding: 16px;
+            }
+            
+            .message {
+                max-width: 95%;
+            }
+            
+            .header-content {
+                gap: 12px;
+            }
+            
+            .status-item span:not(.status-dot) {
+                display: none;
+            }
+        }
+
+        /* Focus visible for accessibility */
+        *:focus-visible {
+            outline: 2px solid var(--accent-primary);
+            outline-offset: 2px;
+        }
+
+        /* Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
 <body>
-    <div class="chatbot-container">
-        <div class="container01">
-            <div class="chatbot-header">
-                <div class="chatbot-title">
-                    <div class="bot-icon">
-                        <div class="pulse"></div>
-                    </div>
-                    <span>Rpi Assistant</span>
+    <!-- Header -->
+    <header class="tactical-header" role="banner">
+        <div class="header-content">
+            <div class="logo-section">
+                <div class="logo-icon" aria-hidden="true">RPI</div>
+                <div class="logo-text">
+                    <div class="logo-title">RPI TACTICAL INTERFACE</div>
+                    <div class="logo-subtitle">Personal Assistant Bridge</div>
                 </div>
             </div>
-            <div class="chatbot-body" id="chat-body">
-                <div class="message bot-message">
-                    Hello! I'm Rpi, your intelligent assistant. How can I help you today?
+            
+            <div class="status-indicators">
+                <div class="status-item">
+                    <span class="status-dot" id="connectionStatus" aria-label="Connection status"></span>
+                    <span id="connectionText">CONNECTED</span>
                 </div>
-                <!-- <div class="message human-message">
-                    Hey there 1229
-                </div> -->
-                <!-- <div class="typing-indicator">
-                    <div class="typing-dot"></div>
-                    <div class="typing-dot"></div>
-                    <div class="typing-dot"></div>
-                </div> -->
+                <div class="status-item">
+                    <span class="status-dot" id="agentStatus" aria-label="Agent status"></span>
+                    <span id="agentText">STANDBY</span>
+                </div>
+                <div class="model-selector">
+                    <label for="modelSelect">MODEL</label>
+                    <select class="model-select" id="modelSelect" aria-label="Select LLM model">
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Chat Area -->
+    <main class="chat-container" role="main">
+        <div class="messages-area" id="messagesArea" aria-live="polite" aria-label="Conversation">
+            <!-- Empty State -->
+            <div class="empty-state" id="emptyState">
+                <div class="icon" aria-hidden="true">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                </div>
+                <h3>CHANNEL SECURE</h3>
+                <p>Awaiting tactical input, General. Select your engagement model and transmit.</p>
+                <div class="hint">Type your directive below or use /help for command roster</div>
             </div>
         </div>
 
-        <div class="container02">
-            <div class="chatbot-footer">
-                <div class="input-container">
-                    <input type="text" class="chatbot-input" id="user-input" placeholder="Type your message here..." autofocus>
+        <!-- Typing Indicator (hidden by default) -->
+        <div class="typing-indicator" id="typingIndicator" style="display: none;" aria-live="assertive" aria-label="Agent is processing">
+            <div class="typing-dots" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+            <span id="typingText">PROCESSING DIRECTIVE</span>
+        </div>
+
+        <!-- Input Area -->
+        <div class="input-area" role="form" aria-label="Message input">
+            <div class="input-wrapper">
+                <div class="input-field-container">
+                    <textarea 
+                        class="input-field" 
+                        id="messageInput" 
+                        placeholder="ENTER TACTICAL DIRECTIVE..."
+                        aria-label="Message input"
+                        rows="1"
+                        spellcheck="false"
+                    ></textarea>
                 </div>
-                <button class="btn send-btn" id="btn-send">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <button class="send-btn" id="sendBtn" aria-label="Send message" disabled>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <line x1="22" y1="2" x2="11" y2="13"></line>
                         <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                     </svg>
                 </button>
-                <button class="btn yes-btn" id="btn-yes">Yes</button>
-                <button class="btn no-btn" id="btn-no">No</button>
-                <!-- <button class="btn local-btn" id="btn-local">local</button>
-                <button class="btn global-btn" id="btn-global">global</button> -->
-                <!-- <button class="btn yes-btn" id="btn-yes" disabled>Yes</button>
-                <button class="btn no-btn" id="btn-no" disabled>No</button> -->
+            </div>
+            <div class="input-actions">
+                <button class="action-btn primary" id="newSessionBtn" aria-label="Start new session">NEW SESSION</button>
+                <button class="action-btn" id="clearHistoryBtn" aria-label="Clear history">CLEAR HISTORY</button>
+                <button class="action-btn" id="helpBtn" aria-label="Show help">HELP</button>
             </div>
         </div>
-    </div>
+    </main>
 
-    <script src="/static/script.js"></script>
-    <script src="https://unpkg.com/event-source-polyfill/src/eventsource.min.js"></script>
+    <script>
+        // ============================================
+        // RPI TACTICAL WEB UI - CLIENT LOGIC
+        // ============================================
+        
+        (function() {
+            'use strict';
+            
+            // State
+            const state = {
+                sessionId: null,
+                threadId: null,
+                currentModel: 'globalGemini02',
+                isProcessing: false,
+                messageCount: 0
+            };
+            
+            // DOM Elements
+            const els = {
+                messagesArea: document.getElementById('messagesArea'),
+                emptyState: document.getElementById('emptyState'),
+                messageInput: document.getElementById('messageInput'),
+                sendBtn: document.getElementById('sendBtn'),
+                modelSelect: document.getElementById('modelSelect'),
+                typingIndicator: document.getElementById('typingIndicator'),
+                typingText: document.getElementById('typingText'),
+                connectionStatus: document.getElementById('connectionStatus'),
+                connectionText: document.getElementById('connectionText'),
+                agentStatus: document.getElementById('agentStatus'),
+                agentText: document.getElementById('agentText'),
+                newSessionBtn: document.getElementById('newSessionBtn'),
+                clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+                helpBtn: document.getElementById('helpBtn')
+            };
+            
+            // Available Models
+            const MODELS = [
+                { id: 'local-4b', name: 'Local Qwen 3.5 4B (Ollama)', category: 'local' },
+                { id: 'local-4b-no-tools', name: 'Local Qwen 3.5 4B (No Tools)', category: 'local' },
+                { id: 'local-1b', name: 'Local Llama 3.2 1B (Ollama)', category: 'local' },
+                { id: 'local-3b', name: 'Local Llama 3.2 3B (Ollama)', category: 'local' },
+                { id: 'globalGemini01', name: 'Gemini 3.5 Flash Lite (Planning)', category: 'cloud' },
+                { id: 'globalGemini02', name: 'Gemini 3.5 Flash (Fast Q&A)', category: 'cloud' },
+                { id: 'globalGemini03', name: 'Gemini 3.5 Flash Lite (Alt)', category: 'cloud' },
+                { id: 'globalChatgpt01', name: 'GPT-5.5 (Planning)', category: 'cloud' },
+                { id: 'globalChatgpt02', name: 'GPT-5.4 (Execution)', category: 'cloud' },
+                { id: 'globalMistral01', name: 'Mistral Leanstral 2603', category: 'cloud' },
+                { id: 'globalMistral02', name: 'Mistral Ministral 8B', category: 'cloud' },
+                { id: 'globalGroq01', name: 'Groq GPT-OSS 120B', category: 'cloud' },
+                { id: 'globalGroq02', name: 'Groq Qwen 3.8 27B', category: 'cloud' },
+                { id: 'globalOpenRouter01', name: 'OpenRouter Nemotron 3 Ultra', category: 'cloud' },
+                { id: 'globalOpenRouter02', name: 'OpenRouter Nemotron 3.5 Lightning', category: 'cloud' },
+                { id: 'globalNvidia01', name: 'NVIDIA Nemotron 3 Ultra', category: 'cloud' },
+                { id: 'globalNvidia02', name: 'NVIDIA Mistral Large 2', category: 'cloud' }
+            ];
+            
+            // Initialize
+            function init() {
+                populateModels();
+                loadSession();
+                bindEvents();
+                autoResizeTextarea();
+                checkConnection();
+            }
+            
+            // Populate model selector
+            function populateModels() {
+                els.modelSelect.innerHTML = MODELS.map(m => 
+                    `<option value="${m.id}" ${m.id === state.currentModel ? 'selected' : ''}>${m.name}</option>`
+                ).join('');
+            }
+            
+            // Load session from server
+            async function loadSession() {
+                try {
+                    const res = await fetch('/api/session');
+                    const data = await res.json();
+                    state.sessionId = data.session_id;
+                    state.threadId = data.thread_id;
+                    state.currentModel = data.mode_llm;
+                    state.messageCount = data.message_count;
+                    
+                    // Update model select
+                    els.modelSelect.value = state.currentModel;
+                    
+                    // Load history
+                    await loadHistory();
+                    
+                    updateStatus('connected', 'AGENT ONLINE');
+                } catch (e) {
+                    console.error('Failed to load session:', e);
+                    updateStatus('danger', 'CONNECTION FAILED');
+                }
+            }
+            
+            // Load conversation history
+            async function loadHistory() {
+                try {
+                    const res = await fetch('/api/history');
+                    const data = await res.json();
+                    
+                    if (data.history && data.history.length > 0) {
+                        els.emptyState.style.display = 'none';
+                        data.history.forEach(msg => appendMessage(msg.role, msg.content, false));
+                        scrollToBottom();
+                    }
+                } catch (e) {
+                    console.error('Failed to load history:', e);
+                }
+            }
+            
+            // Bind event listeners
+            function bindEvents() {
+                // Send message
+                els.sendBtn.addEventListener('click', sendMessage);
+                els.messageInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        sendMessage();
+                    }
+                });
+                
+                // Model change
+                els.modelSelect.addEventListener('change', async (e) => {
+                    state.currentModel = e.target.value;
+                    await updateSessionConfig({ mode_llm: state.currentModel });
+                    addSystemMessage(`MODEL SWITCHED: ${e.target.options[e.target.selectedIndex].text}`);
+                });
+                
+                // Action buttons
+                els.newSessionBtn.addEventListener('click', newSession);
+                els.clearHistoryBtn.addEventListener('click', clearHistory);
+                els.helpBtn.addEventListener('click', showHelp);
+                
+                // Auto-resize textarea
+                els.messageInput.addEventListener('input', autoResizeTextarea);
+                els.messageInput.addEventListener('input', updateSendButton);
+            }
+            
+            // Auto-resize textarea
+            function autoResizeTextarea() {
+                els.messageInput.style.height = 'auto';
+                els.messageInput.style.height = Math.min(els.messageInput.scrollHeight, 160) + 'px';
+            }
+            
+            // Update send button state
+            function updateSendButton() {
+                const hasText = els.messageInput.value.trim().length > 0;
+                els.sendBtn.disabled = !hasText || state.isProcessing;
+            }
+            
+            // Send message
+            async function sendMessage() {
+                const text = els.messageInput.value.trim();
+                if (!text || state.isProcessing) return;
+                
+                // Clear empty state
+                els.emptyState.style.display = 'none';
+                
+                // Add user message
+                appendMessage('user', text);
+                els.messageInput.value = '';
+                autoResizeTextarea();
+                updateSendButton();
+                
+                // Show typing indicator
+                showTyping(true);
+                
+                try {
+                    const res = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message: text,
+                            mode_llm: state.currentModel,
+                            mode_stream: 'true',
+                            mode_context: 'yes'
+                        })
+                    });
+                    
+                    const data = await res.json();
+                    
+                    if (data.error) {
+                        throw new Error(data.error);
+                    }
+                    
+                    // Add assistant response
+                    appendMessage('assistant', data.response);
+                    state.messageCount = data.message_count;
+                    state.threadId = data.thread_id;
+                    
+                } catch (e) {
+                    console.error('Send error:', e);
+                    appendMessage('assistant', `[ERROR] ${e.message}`, true);
+                } finally {
+                    showTyping(false);
+                    updateSendButton();
+                }
+            }
+            
+            // Append message to chat
+            function appendMessage(role, content, isError = false) {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `message ${role}`;
+                
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                
+                const avatarChar = role === 'user' ? 'SSB' : 'RPI';
+                const modelBadge = role === 'assistant' ? `<span class="message-model">${state.currentModel}</span>` : '';
+                const errorClass = isError ? 'style="color: var(--accent-danger);"' : '';
+                
+                msgDiv.innerHTML = `
+                    <div class="message-avatar" aria-hidden="true">${avatarChar}</div>
+                    <div class="message-content" ${errorClass}>${formatMessage(content)}</div>
+                    <div class="message-meta">
+                        <span class="message-time">${timeStr}</span>
+                        ${modelBadge}
+                    </div>
+                `;
+                
+                els.messagesArea.appendChild(msgDiv);
+                scrollToBottom();
+            }
+            
+            // Add system message
+            function addSystemMessage(text) {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = 'message assistant';
+                msgDiv.style.opacity = '0.7';
+                msgDiv.innerHTML = `
+                    <div class="message-avatar" aria-hidden="true">SYS</div>
+                    <div class="message-content" style="background: var(--bg-tertiary); border-color: var(--accent-warning); color: var(--accent-warning); font-size: 0.8rem;">
+                        ${text}
+                    </div>
+                `;
+                els.messagesArea.appendChild(msgDiv);
+                scrollToBottom();
+            }
+            
+            // Format message content (basic markdown-like)
+            function formatMessage(text) {
+                return text
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+                    .replace(/`(.+?)`/g, '<code>$1</code>')
+                    .replace(/```([\s\S]+?)```/g, '<pre><code>$1</code></pre>')
+                    .replace(/\n/g, '<br>');
+            }
+            
+            // Show/hide typing indicator
+            function showTyping(show) {
+                state.isProcessing = show;
+                els.typingIndicator.style.display = show ? 'flex' : 'none';
+                els.sendBtn.disabled = show || els.messageInput.value.trim().length === 0;
+                
+                if (show) {
+                    els.agentStatus.classList.remove('warning', 'danger');
+                    els.agentText.textContent = 'PROCESSING';
+                    const phrases = ['PROCESSING DIRECTIVE', 'ANALYZING TACTICAL DATA', 'EXECUTING PROTOCOL', 'COMPILING RESPONSE'];
+                    let i = 0;
+                    const interval = setInterval(() => {
+                        if (!state.isProcessing) { clearInterval(interval); return; }
+                        els.typingText.textContent = phrases[i % phrases.length];
+                        i++;
+                    }, 1500);
+                    els.typingIndicator.dataset.interval = interval;
+                } else {
+                    const interval = parseInt(els.typingIndicator.dataset.interval);
+                    if (interval) clearInterval(interval);
+                    els.agentStatus.classList.remove('warning', 'danger');
+                    els.agentText.textContent = 'STANDBY';
+                }
+            }
+            
+            // Update session config
+            async function updateSessionConfig(config) {
+                try {
+                    await fetch('/api/session', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(config)
+                    });
+                } catch (e) {
+                    console.error('Config update failed:', e);
+                }
+            }
+            
+            // New session
+            async function newSession() {
+                if (!confirm('INITIATE NEW TACTICAL SESSION? Current history will be archived.')) return;
+                
+                try {
+                    await fetch('/api/session', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reset: true })
+                    });
+                    
+                    // Clear UI
+                    els.messagesArea.innerHTML = '';
+                    els.emptyState.style.display = 'flex';
+                    state.messageCount = 0;
+                    addSystemMessage('NEW SESSION INITIATED - THREAD RESET');
+                } catch (e) {
+                    console.error('New session failed:', e);
+                }
+            }
+            
+            // Clear history (UI only)
+            function clearHistory() {
+                if (!confirm('CLEAR VISIBLE HISTORY? Server session preserved.')) return;
+                els.messagesArea.innerHTML = '';
+                els.emptyState.style.display = 'flex';
+            }
+            
+            // Show help
+            function showHelp() {
+                const helpText = `AVAILABLE COMMANDS:
+• /help - Show this roster
+• /llm <model> - Switch model (e.g., /llm globalGemini02)
+• /new - Reset session thread
+• /tools get - List available tools
+• /skill <name> - Execute skill
+• /memory <mode> - Set memory (per-turn|per-session|off)
+• /terminal start|stop - Shell command mode
 
+SHORTCUTS:
+• Enter - Send message
+• Shift+Enter - New line
+• Ctrl+/ - Focus input
+
+CURRENT MODEL: ${state.currentModel}`;
+                addSystemMessage(helpText.replace(/\n/g, '<br>'));
+            }
+            
+            // Scroll to bottom
+            function scrollToBottom() {
+                els.messagesArea.scrollTop = els.messagesArea.scrollHeight;
+            }
+            
+            // Update connection status
+            function updateStatus(type, text) {
+                els.connectionStatus.className = 'status-dot';
+                els.agentStatus.className = 'status-dot';
+                
+                if (type === 'connected') {
+                    els.connectionText.textContent = text;
+                    els.agentText.textContent = 'STANDBY';
+                } else if (type === 'danger') {
+                    els.connectionStatus.classList.add('danger');
+                    els.connectionText.textContent = text;
+                    els.agentStatus.classList.add('danger');
+                    els.agentText.textContent = 'OFFLINE';
+                }
+            }
+            
+            // Periodic connection check
+            async function checkConnection() {
+                try {
+                    const res = await fetch('/health');
+                    if (res.ok) {
+                        updateStatus('connected', 'SECURE CHANNEL');
+                    } else {
+                        updateStatus('danger', 'CHANNEL DEGRADED');
+                    }
+                } catch (e) {
+                    updateStatus('danger', 'CHANNEL LOST');
+                }
+            }
+            
+            // Check connection every 30s
+            setInterval(checkConnection, 30000);
+            
+            // Focus input on load
+            window.addEventListener('load', () => {
+                els.messageInput.focus();
+            });
+            
+            // Keyboard shortcut: Ctrl+/ to focus input
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+                    e.preventDefault();
+                    els.messageInput.focus();
+                }
+            });
+            
+            // Initialize
+            init();
+        })();
+    </script>
 </body>
-
 </html>

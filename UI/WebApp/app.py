@@ -1,389 +1,224 @@
-from flask import Flask, render_template, request, jsonify
-import time
+"""
+Personal Assistant Web UI - Tactical Bridge Interface
+
+Architecture: User Input → Flask WebApp → LangChain Agent (agent.py) → Flask WebApp → Reply to User
+Port: 5001 (configurable via WAHA_BRIDGE_PORT or WEB_UI_PORT)
+Theme: Dark Military Tactical
+"""
+
 import os
+import sys
+import json
+import uuid
+from datetime import datetime
+from pathlib import Path
+from flask import Flask, request, jsonify, render_template, session
 from dotenv import load_dotenv
-load_dotenv()
-import Langchain.agent as Agent
 
-# from flask import Response, stream_with_context, request
-from flask import Response, stream_with_context
-import Langchain.agent as Agent
-from Log.turn_logger import begin_turn, end_turn, set_agent_output, get_current_turn
+# Load environment variables
+env_path = Path(r"E:\WORK\PROJECT\git\PersonalAssistant\CloudPII\EnvVars\.env")
+if env_path.exists():
+    load_dotenv(dotenv_path=env_path)
+else:
+    load_dotenv()  # fallback to local .env
 
+# Add project root to path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+
+import Langchain.agent as Agent
+import UI.cli as CLI
+from Log.custom_logger import logger
 
 app = Flask(__name__)
+app.secret_key = os.getenv("WEB_UI_SECRET_KEY", "rpi-tactical-web-ui-2024")
 
-debug01 = True
+# Configuration
+WEB_UI_PORT = int(os.getenv("WEB_UI_PORT", 5001))
+DEFAULT_THREAD_ID = 9999  # Web UI gets its own thread namespace
 
-print("Initialized assistant.py")
+# In-memory session store (replace with Redis for production scaling)
+WEB_SESSIONS = {}
 
-modeLLM = "local" # local: Model running locally 
-			# global: Model running on cloud / chatgpt
-modeConversation = "awake" 	# sleep: Go to Hibernate
-	                  	# awake: Goint to answer the user input
-modeInput = "text" # text / speech
-modeOutput = "text" # text / speech
-modeContext = "yes" # no: no context in conversation
-
-			# yes: the conversation understand the context
-	
-listWakeUpCalls = ["hey there", "hi there", "hey rpi"]
-listSleepCalls = ["sleep now", "go to sleep", "we are done", "got it"]
-
-
-def UpdateModeLLM(inputData):
-	global modeLLM
-	if(inputData == "global"):
-		modeLLM = "global"
-	elif(inputData == "local"):
-		modeLLM = "local"
-	else:
-		print("Error: Invalid inputData:", inputData)
-	
-	# print(f"modeLLM: {modeLLM}")
-
-
-roleDefining = f"""For the 'User Input' given below
-answer as you are a 'JARVIS' from the 'Iron Man' movie
-User Input = """
-
-# ~ roleDefining = f"""For the 'User Input' given below
-# ~ answer as you are a 'JARVIS' from the 'Iron Man' movie
-# ~ User Input = """
-
-
-# ~ who is the presedent of india
-
-threadId = 0	# Memory Id for agent graph
-mainLoopCnt = 0 # counting looping of Main()
-
-pathManInTheLoopResponse = "/root/Project/Rpi/PersonalAssistant/Langchain/manInTheLoopResponce.txt"
-pathToolsRequired = "/root/Project/Rpi/PersonalAssistant/Langchain/toolsRequired.txt"
-# Refresh the content in the manInTheLoopResponse.txt file
-# def RefreshManInTheLoopResponse():
-# 	# Open the file in write mode
-# 	with open(pathManInTheLoopResponse, "w") as file:
-# 		# Write the new content to the file
-# 		file.write("na")
-
-# Reset the content in the toolsRequired.txt file
-def ResetToolsRequired():
-	with open(pathToolsRequired, "w") as file:
-		# Write the new content to the file
-		file.write("na")
-
-counter01 = 0
-
-@app.route('/checkToolsRequiredFile', methods=['POST'])
-def CheckToolsRequiredFile():
-	global counter01
-
-	while counter01 <= 5:
-		counter01 += 1
-		# Read from the file
-		with open(pathToolsRequired, "r") as file:
-			content = file.read()
-			print(f"content pathToolsRequired file: {content}")
-			# Check if the content is "y" or "n"
-			if content.lower() != "na":
-				# Append bot message
-				# //work on this
-				ResetToolsRequired()
-				# return content
-				# return jsonify({"human": "na", "bot": content})		
-				return jsonify({"bot": f"{content}\nDo you want to proceed (y/n):"})		
-			
-		# Wait for a while before checking again
-		time.sleep(0.5)  # Check every second (adjust as needed)
-
-	# return "na"
-	return jsonify({"bot": "na"})		
-
-
-# Update the content in the manInTheLoopResponse.txt file
-def UpdateManInTheLoopResponse(inputData):
-	# Open the file in write mode
-	with open(pathManInTheLoopResponse, "w") as file:
-		file.write(inputData)
-
-def BasicCmds(userInput):
-	# global logger
-	global modeConversation
-	global modeInput
-	global modeOutput
-	global modeContext
-	global modeLLM
-	
-	printData = ""
-	if (userInput.lower() == "help"):
-		# data = "1. mode input text\n"
-		# data += "2. mode input speech\n"
-		# data += "3. mode output text\n"
-		# data += "4. mode output speech\n"
-		# data += "5. wake up\n"
-		# data += "6. sleep\n"
-		# data += "7. mode context yes\n"
-		# data += "8. mode context no\n"
-		# data += "9. help\n\n"
-		
-		# printData = "help\n" 
-		printData = "mode [options]: current mode\n"
-		printData += f"mode input [text/speech]: {modeInput}\n"
-		printData += f"mode output [text/speech]: {modeOutput}\n"
-		printData += f"mode conversation [awake/sleep]: {modeConversation}\n"
-		printData += f"mode context [yes/no]: {modeContext}\n"
-		printData += f"mode LLM [local/global]: {modeLLM}\n"
-		# logger.debug("## modeInput:", modeInput, ":modeOutput:" , modeOutput, ":modeConversation:" , modeConversation, "##")
-		# printData += "CurrentStatus:: modeInput:", modeInput, ":modeOutput:" , modeOutput, ":modeConversation:" , modeConversation, ":modeContext:", modeContext, ":##"
-		print(printData)
-		return printData
-
-	# Checking for mode input
-	if (userInput.lower() == "mode input text"):
-		modeInput = "text"
-		return True
-	
-	elif (userInput.lower() == "mode input speech"):
-		modeInput = "speech"
-		return True
-
-	# Checking for mode output
-	elif (userInput.lower() == "mode output text"):
-		modeOutput = "text"
-		return True
-	
-	elif (userInput.lower() == "mode output speech"):
-		modeOutput = "speech"
-		return True
-
-	# Checking for wake up call
-	elif any(call in userInput.lower() for call in listWakeUpCalls):
-		modeConversation = "awake"
-		return True
-	
-	# Checking for sleep call
-	elif any(call in userInput.lower() for call in listSleepCalls):
-		modeConversation = "sleep"
-		return True
-
-	# checking for mode context 
-	elif (userInput.lower() == "mode context yes"):
-		modeContext = "yes"
-		return True
-
-	elif (userInput.lower() == "mode context no"):
-		modeContext = "no"
-		return True
-
-	# checking for mode LLM
-	elif (userInput.lower() == "mode llm local"):
-		modeLLM = "local"
-		return True
-
-	elif (userInput.lower() == "mode llm global"):
-		modeLLM = "global"
-		return True
-	
-	else:
-		return False # continue with the agent processing
-
-	# return printData
-
-# def Processing(userInput):
-def BasicCmdsChecking(userInput):
-	# global logger
-	global modeConversation		
-	# if(BasicCmds(userInput)):
-	# 	return			
-	basicCmdsReturn = BasicCmds(userInput)
-	# print(f"basicCmdsReturn: {basicCmdsReturn}")
-	if(basicCmdsReturn == True): # Return True
-		return True
-	elif(basicCmdsReturn != False): # Return the printData
-		return basicCmdsReturn
-								# if False then continue
-
-	if (modeConversation == "awake"):
-		return False # continue with the agent processing
-		# #print("agentResponce:")
-		# global threadId
-		# global modeLLM
-		# global modeContext
-
-		# if(modeContext == "no"):
-		# 	threadId += 1 # Always changing memory variable
-		
-		# agentResponce = Agent.Main(userInput, threadId, modeLLM, modeContext)
-		
-		# return agentResponce
-
-@app.route('/')
-def index():
-    return render_template('index.html')
-
-@app.route('/userInputMessage', methods=['POST'])
-def get_user_input_message():
-    ResetToolsRequired()
-    user_message = request.json.get("message", "")
-    print(f"user_message: {user_message}")
+def get_or_create_web_session(session_id: str = None) -> dict:
+    """Get or create a web session with thread isolation."""
+    if session_id and session_id in WEB_SESSIONS:
+        return WEB_SESSIONS[session_id]
     
-    # Simple bot logic – you can replace this with any AI logic
-    # time.sleep(3)
-    # if "president" in user_message.lower():
-    #     bot_reply = "There is no single president of the world, but leaders of individual countries."
-    # else:
-    #     # bot_reply = f"You said: {user_message}"
-    #     bot_reply = "I don't know the answer to that. Can you ask something else?"
-    bot_reply = Processing(user_message)
+    new_session_id = session_id or str(uuid.uuid4())[:8]
+    thread_id = DEFAULT_THREAD_ID + len(WEB_SESSIONS) + 1
+    
+    WEB_SESSIONS[new_session_id] = {
+        "session_id": new_session_id,
+        "thread_id": thread_id,
+        "created_at": datetime.now().isoformat(),
+        "message_count": 0,
+        "mode_llm": os.getenv("DEFAULT_WEB_LLM", "globalGemini02"),
+        "mode_stream": "true",
+        "mode_context": "yes",
+        "history": []
+    }
+    return WEB_SESSIONS[new_session_id]
 
-    return jsonify({"human": user_message, "bot": bot_reply})
+@app.route("/")
+def index():
+    """Serve the main chat interface."""
+    web_session = get_or_create_web_session(session.get("web_session_id"))
+    session["web_session_id"] = web_session["session_id"]
+    return render_template("index.html", session=web_session)
 
-@app.route('/userInputExtra', methods=['POST'])
-def get_user_input_extra():
-	user_message = request.json.get("message", "")
-	print(f"user_message: {user_message}")
-	if(user_message == "y" or user_message == "n"):
-		UpdateManInTheLoopResponse(user_message)
-	elif(user_message == "global" or user_message == "local"):	
-		UpdateModeLLM(user_message)
-	# time.sleep(3)
-	return "None"
+@app.route("/api/chat", methods=["POST"])
+def chat():
+    """Process user message through the agent pipeline."""
+    data = request.get_json()
+    if not data or "message" not in data:
+        return jsonify({"error": "Missing 'message' field"}), 400
+    
+    user_message = data["message"].strip()
+    if not user_message:
+        return jsonify({"error": "Empty message"}), 400
+    
+    # Get or create session
+    web_session = get_or_create_web_session(session.get("web_session_id"))
+    session["web_session_id"] = web_session["session_id"]
+    
+    # Update session config from request (allows dynamic model switching)
+    web_session["mode_llm"] = data.get("mode_llm", web_session["mode_llm"])
+    web_session["mode_stream"] = data.get("mode_stream", web_session["mode_stream"])
+    web_session["mode_context"] = data.get("mode_context", web_session["mode_context"])
+    
+    try:
+        # Process through CLI pipeline (same as WAHA bridge)
+        logger.info(f"[WebUI] Processing message for session {web_session['session_id']}: {user_message[:50]}")
+        
+        # Use the same ProcessCLIInput that WAHA bridge uses
+        response = CLI.ProcessCLIInput(user_message)
+        
+        if response is None:
+            response = "(No output or command handled)"
+        
+        # Store in history
+        web_session["history"].append({
+            "role": "user",
+            "content": user_message,
+            "timestamp": datetime.now().isoformat()
+        })
+        web_session["history"].append({
+            "role": "assistant",
+            "content": str(response),
+            "timestamp": datetime.now().isoformat()
+        })
+        web_session["message_count"] += 1
+        
+        # Keep history manageable (last 50 exchanges)
+        if len(web_session["history"]) > 100:
+            web_session["history"] = web_session["history"][-100:]
+        
+        return jsonify({
+            "response": str(response),
+            "session_id": web_session["session_id"],
+            "thread_id": web_session["thread_id"],
+            "message_count": web_session["message_count"]
+        })
+        
+    except Exception as e:
+        logger.exception(f"[WebUI] Error processing message: {e}")
+        return jsonify({
+            "error": f"Processing error: {str(e)}",
+            "session_id": web_session["session_id"]
+        }), 500
 
-##  not in use
-def Main():
-	global logger
-	global mainLoopCnt
-	#return "this is from ui app"
-	
-	mainLoopCnt += 1
-	logger.info(f"mainLoopCnt: {mainLoopCnt}")
-	
-	userInput = Input()
-	#userInput = request.args.get('userInput', 'how are you?')
-	
-	#print("userInput:",userInput)
-	
-	if (userInput is not None):
+@app.route("/api/session", methods=["GET"])
+def get_session():
+    """Get current session info."""
+    web_session = get_or_create_web_session(session.get("web_session_id"))
+    session["web_session_id"] = web_session["session_id"]
+    return jsonify({
+        "session_id": web_session["session_id"],
+        "thread_id": web_session["thread_id"],
+        "mode_llm": web_session["mode_llm"],
+        "mode_stream": web_session["mode_stream"],
+        "mode_context": web_session["mode_context"],
+        "message_count": web_session["message_count"],
+        "created_at": web_session["created_at"]
+    })
 
-		# if(debug01): print("input Not null")
-		assistantOutput = Processing(userInput)
+@app.route("/api/session", methods=["POST"])
+def update_session():
+    """Update session configuration (model, streaming, context)."""
+    data = request.get_json()
+    web_session = get_or_create_web_session(session.get("web_session_id"))
+    session["web_session_id"] = web_session["session_id"]
+    
+    if "mode_llm" in data:
+        web_session["mode_llm"] = data["mode_llm"]
+    if "mode_stream" in data:
+        web_session["mode_stream"] = data["mode_stream"]
+    if "mode_context" in data:
+        web_session["mode_context"] = data["mode_context"]
+    if "reset" in data and data["reset"]:
+        # Reset thread for new conversation
+        web_session["thread_id"] = DEFAULT_THREAD_ID + len(WEB_SESSIONS) + 1
+        web_session["history"] = []
+        web_session["message_count"] = 0
+    
+    return jsonify({"status": "updated", "session": {
+        "session_id": web_session["session_id"],
+        "thread_id": web_session["thread_id"],
+        "mode_llm": web_session["mode_llm"],
+        "mode_stream": web_session["mode_stream"],
+        "mode_context": web_session["mode_context"]
+    }})
 
-		if (assistantOutput is not None):
-			#print("final:", assistantOutput)
-			# return
-			Output(assistantOutput)
+@app.route("/api/history", methods=["GET"])
+def get_history():
+    """Get conversation history."""
+    web_session = get_or_create_web_session(session.get("web_session_id"))
+    return jsonify({"history": web_session["history"]})
 
+@app.route("/api/models", methods=["GET"])
+def get_models():
+    """Get available LLM modes."""
+    return jsonify({
+        "models": [
+            {"id": "local-4b", "name": "Local Qwen 3.5 4B (Ollama)", "category": "local"},
+            {"id": "local-4b-no-tools", "name": "Local Qwen 3.5 4B (No Tools)", "category": "local"},
+            {"id": "local-1b", "name": "Local Llama 3.2 1B (Ollama)", "category": "local"},
+            {"id": "local-3b", "name": "Local Llama 3.2 3B (Ollama)", "category": "local"},
+            {"id": "globalGemini01", "name": "Gemini 3.5 Flash Lite (Planning)", "category": "cloud"},
+            {"id": "globalGemini02", "name": "Gemini 3.5 Flash (Fast Q&A)", "category": "cloud"},
+            {"id": "globalGemini03", "name": "Gemini 3.5 Flash Lite (Alt)", "category": "cloud"},
+            {"id": "globalChatgpt01", "name": "GPT-5.5 (Planning)", "category": "cloud"},
+            {"id": "globalChatgpt02", "name": "GPT-5.4 (Execution)", "category": "cloud"},
+            {"id": "globalMistral01", "name": "Mistral Leanstral 2603", "category": "cloud"},
+            {"id": "globalMistral02", "name": "Mistral Ministral 8B", "category": "cloud"},
+            {"id": "globalGroq01", "name": "Groq GPT-OSS 120B", "category": "cloud"},
+            {"id": "globalGroq02", "name": "Groq Qwen 3.8 27B", "category": "cloud"},
+            {"id": "globalOpenRouter01", "name": "OpenRouter Nemotron 3 Ultra", "category": "cloud"},
+            {"id": "globalOpenRouter02", "name": "OpenRouter Nemotron 3.5 Lightning", "category": "cloud"},
+            {"id": "globalNvidia01", "name": "NVIDIA Nemotron 3 Ultra", "category": "cloud"},
+            {"id": "globalNvidia02", "name": "NVIDIA Mistral Large 2", "category": "cloud"},
+        ],
+        "current": get_or_create_web_session(session.get("web_session_id"))["mode_llm"]
+    })
 
-def Input():	
-	global logger
-	global modeInput
-		
-	# userInput = "Hey there how its going on?" # sample 
-	if(modeInput == "text"):
-		userInput = input("userInput: ")	# Text 
-	elif(modeInput == "speech"):
-		userInput = STT.Main()			# Speech To Text
-	else:
-		print("Error: Invalid modeInput:", modeInput)
-	
-	# ~ print("userInput:",userInput)	
-	logger.info(f"userInput: {userInput}")
-	return userInput
-	
-def Output(assistantOutput):
-	global logger
-	global modeOutput
+@app.route("/health", methods=["GET"])
+def health():
+    """Health check endpoint."""
+    return jsonify({
+        "status": "healthy",
+        "service": "rpi-web-ui",
+        "version": "1.0.0",
+        "active_sessions": len(WEB_SESSIONS)
+    })
 
-	logger.info(f"assistantOutput: {assistantOutput}")	# Text 
-	
-	if(modeOutput == "text"):
-		return
-	elif(modeOutput == "speech"):	
-		TTS.Main(assistantOutput) 			# Text to speech
-	else:
-		print("Error: Invalid modeOutput:", modeOutput)
-
-##
-# from flask import Response, stream_with_context, request
-# import Langchain.agent as Agent
-
-# Global dictionary to hold the response
-globalState = {
-    "manInTheLoopResponse": None
-}
-
-@app.route('/manInTheLoopDecision', methods=['POST'])
-def man_in_the_loop_decision():
-	decision = request.json.get("decision", "").strip().lower()
-	# globalState["manInTheLoopResponse"] = decision
-	# print(f"app manInTheLoopDecision: decision: {decision}")
-	UpdateManInTheLoopResponse(decision)
-	return jsonify({"status": "received", "decision": decision})
-
-
-#V01
-# @app.route('/streamUserInputMessage', methods=['POST'])
-# def stream_user_input_message():
-#     ResetToolsRequired()
-#     user_message = request.json.get("message", "")
-#     print(f"user_message: {user_message}")
-
-#     def generate():
-#         for chunk in Agent.StreamingResponse(user_message, threadId, modeLLM, modeContext):
-#             yield f"data: {chunk}\n\n"
-
-#     return Response(stream_with_context(generate()), mimetype='text/event-stream')
-
-#V02
-@app.route('/streamUserInputMessage', methods=['GET'])
-def stream_user_input_message():
-	ResetToolsRequired()
-	user_message = request.args.get("message", "")
-	thread_id = request.args.get("threadId", "1")
-	mode_llm = request.args.get("modeLLM", "local")
-	mode_context = request.args.get("modeContext", "yes")
-
-	#print(f"user_message: {user_message}")
-	# print(f"app streamUserInputMessage: user_message: {user_message} :: thread_id: {thread_id} :: mode_llm: {mode_llm} :: mode_context: {mode_context}")
-	# bot_reply = Processing(user_message)
-	responseBasicCmdsChecking = BasicCmdsChecking(user_message)
-
-
-	# print(f"app responseBasicCmdsChecking: {responseBasicCmdsChecking}")
-
-	global threadId
-	global modeLLM
-	global modeContext
-	
-	# print(f"app streamUserInputMessage: threadId: {threadId} :: modeLLM: {modeLLM} :: modeContext: {modeContext}")
-	#if (responseBasicCmdsChecking != False or responseBasicCmdsChecking != None):
-	if (type(responseBasicCmdsChecking) == str):
-		responseBasicCmdsChecking = responseBasicCmdsChecking.replace('\n', '<br>')
-		return Response(f"data: {responseBasicCmdsChecking}\n\n", mimetype='text/event-stream')
-		
-	elif (responseBasicCmdsChecking == True):
-		return Response(f"data: Mode Changed\n\n", mimetype='text/event-stream')
-	# if user_message == "test01":
-	# else:
-		# outputResponse = "This is a fixed response for test01"
-
-	# Begin turn logging for web app
-	# Use a simple counter for web requests (could be improved with session tracking)
-	turn = begin_turn(threadId + 1, user_message)
-	
-	def generate():
-		try:
-			for chunk in Agent.StreamingResponse(user_message, threadId, modeLLM, modeContext):
-				# if(chunk == "the"):
-				# 	chunk = "the <br>"
-				chunk = chunk.replace('\n', '<br>')
-				yield f"data: {chunk}\n\n"
-		finally:
-			# End turn logging
-			end_turn()
-
-	return Response(stream_with_context(generate()), mimetype='text/event-stream')
-
-
-if __name__ == '__main__':
-    app.run(host="0.0.0.0", debug=True, port=5001)
+if __name__ == "__main__":
+    print(f"╔══════════════════════════════════════════════════════════════╗")
+    print(f"║  RPI TACTICAL WEB UI - PERSONAL ASSISTANT BRIDGE            ║")
+    print(f"║  Port: {WEB_UI_PORT}                                              ║")
+    print(f"║  Architecture: Flask → LangChain Agent → Response           ║")
+    print(f"║  Theme: Dark Military Tactical                              ║")
+    print(f"╚══════════════════════════════════════════════════════════════╝")
+    print(f"\n[WebUI] Starting on http://0.0.0.0:{WEB_UI_PORT}")
+    print(f"[WebUI] Default LLM: {os.getenv('DEFAULT_WEB_LLM', 'globalGemini02')}")
+    print(f"[WebUI] Thread namespace: {DEFAULT_THREAD_ID}+")
+    app.run(host="0.0.0.0", port=WEB_UI_PORT, debug=False, threaded=True)

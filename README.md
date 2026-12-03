@@ -15,6 +15,11 @@ cp .env.example .env   # Add your API keys
 docker build -t personal_assistant .
 docker run -d --rm -v ollama:/root/.ollama -v $(pwd):/root/ProjectRpi -p 11434:11434 --name ollamaLocal personal_assistant
 docker exec -it ollamaLocal /bin/sh -c '. /root/.profile; python /App/UI/cli.py'
+
+# Build & run (Web UI)
+docker run -d --rm -v ollama:/root/.ollama -v $(pwd):/root/ProjectRpi -p 5001:5001 --name webui personal_assistant
+docker exec -it webui /bin/sh -c '. /root/.profile; python /App/UI/WebApp/app.py'
+# Access at http://<host>:5001/
 ```
 
 ## Tech Stack
@@ -29,7 +34,7 @@ docker exec -it ollamaLocal /bin/sh -c '. /root/.profile; python /App/UI/cli.py'
 - Human-in-the-loop (HITL) approval for sensitive tools
 - Persistent conversation memory (SQLite checkpointer)
 - /plan -> /implement workflow for safe code generation
-- Web UI (Flask) + CLI + headless modes
+- Web UI (Flask, synchronous request/response) + CLI + headless modes
 
 ---
 
@@ -90,6 +95,7 @@ PersonalAssistant/
 | [`README/README_GOOGLE_MAPS.md`](README/README_GOOGLE_MAPS.md) | Google Maps toolkit setup (Geocoding, Directions, Places, Distance Matrix) |
 | [`README/README_GOOGLE_WORKSPACE.md`](README/README_GOOGLE_WORKSPACE.md) | Gmail & Calendar OAuth setup, tool registration, token management |
 | [`README/README_TTS.md`](README/README_TTS.md) | Dual TTS engines: Piper (local neural) + gTTS (cloud fallback) |
+| [`README/README_WEB_UI.md`](README/README_WEB_UI.md) | Flask web dashboard — synchronous request/response, HITL, multi-LLM routing |
 
 ### Windows-MCP Integration (Windows Desktop Control)
 | Document | Purpose |
