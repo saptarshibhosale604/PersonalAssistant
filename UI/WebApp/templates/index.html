@@ -414,6 +414,47 @@ CURRENT MODEL: ${state.currentModel}`;
                 autoResizeTextarea();
                 state.isProcessing = true;
 
+            //     try {
+            //         const res = await fetch('/api/chat', {
+            //             method: 'POST',
+            //             headers: { 'Content-Type': 'application/json' },
+            //             body: JSON.stringify({
+            //                 message: text,
+            //                 mode_llm: state.currentModel,
+            //                 mode_stream: 'true',
+            //                 mode_context: 'yes'
+            //             })
+            //         });
+            //         const contentType = res.headers.get('content-type') || '';
+            //         if (!contentType.includes('application/json')) {
+            //             const rawText = await res.text();
+            //             console.error('Non-JSON response from /api/chat:', {
+            //                 status: res.status,
+            //                 statusText: res.statusText,
+            //                 body: rawText
+            //             });
+            //             throw new Error(
+            //                 `Server returned ${res.status} ${res.statusText} (non-JSON response). ` 
+            //                 `See browser console for the raw response body.`
+            //             );
+            //         }
+
+            //         const data = await res.json();
+
+            //         if (!res.ok) {
+            //             throw new Error(data.error || `Request failed with status ${res.status}`);
+            //         }
+            //         if (data.error) throw new Error(data.error);
+
+            //         appendMessage('assistant', data.response);
+            //         state.currentModel = data.mode_llm || state.currentModel;
+            //     } catch (e) {
+            //         appendMessage('assistant', `[ERROR] ${e.message}`);
+            //     } finally {
+            //         state.isProcessing = false;
+            //     }
+            // }
+
                 try {
                     const res = await fetch('/api/chat', {
                         method: 'POST',
@@ -425,8 +466,28 @@ CURRENT MODEL: ${state.currentModel}`;
                             mode_context: 'yes'
                         })
                     });
+
+                    var contentType = res.headers.get('content-type') || '';
+                    if (contentType.indexOf('application/json') === -1) {
+                        var rawText = await res.text();
+                        console.error('Non-JSON response from /api/chat:', {
+                            status: res.status,
+                            statusText: res.statusText,
+                            body: rawText
+                        });
+                        throw new Error(
+                            'Server returned ' + res.status + ' ' + res.statusText +
+                            ' (non-JSON response). See browser console for the raw response body.'
+                        );
+                    }
+
                     const data = await res.json();
+
+                    if (!res.ok) {
+                        throw new Error(data.error || ('Request failed with status ' + res.status));
+                    }
                     if (data.error) throw new Error(data.error);
+
                     appendMessage('assistant', data.response);
                     state.currentModel = data.mode_llm || state.currentModel;
                 } catch (e) {
@@ -469,7 +530,8 @@ CURRENT MODEL: ${state.currentModel}`;
                 }
             }
 
-            setInterval(checkConnection, 30000);
+            // setInterval(checkConnection, 30000); // 30 sec
+            setInterval(checkConnection, 300000); // 5 mins
 
             window.addEventListener('load', () => els.messageInput.focus());
             init();
