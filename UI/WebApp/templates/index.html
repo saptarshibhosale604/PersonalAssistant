@@ -189,6 +189,32 @@
             background: rgba(0, 212, 170, 0.05);
         }
 
+        /* Clear button - distinct warning style */
+        #clearBtn {
+            background: transparent;
+            border: 1px solid #331111;
+            color: #cc4444;
+            padding: 10px 14px;
+            border-radius: var(--radius);
+            font-family: var(--font);
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.15s;
+            flex-shrink: 0;
+            height: 52px;
+        }
+
+        #clearBtn:hover:not(:disabled) {
+            border-color: #cc4444;
+            color: #ff6666;
+            background: rgba(204, 68, 68, 0.1);
+        }
+
+        #clearBtn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         /* Empty state */
         .empty-state {
             flex: 1;
@@ -289,6 +315,7 @@
                     spellcheck="false"
                 ></textarea>
             </div>
+            <button class="help-btn" id="clearBtn" aria-label="Clear conversation" title="Clear: sends /new, waits for response, then clears screen">CLEAR</button>
             <button class="help-btn" id="helpBtn" aria-label="Show help">HELP</button>
         </div>
     </div>
@@ -315,6 +342,7 @@
                 messagesArea: document.getElementById('messagesArea'),
                 emptyState: document.getElementById('emptyState'),
                 messageInput: document.getElementById('messageInput'),
+                clearBtn: document.getElementById('clearBtn'),
                 helpBtn: document.getElementById('helpBtn'),
                 helpModal: document.getElementById('helpModal'),
                 closeHelp: document.getElementById('closeHelp'),
@@ -359,6 +387,8 @@ CURRENT MODEL: ${state.currentModel}`;
                     els.helpModal.classList.add('open');
                     els.closeHelp.focus();
                 });
+
+                els.clearBtn.addEventListener('click', clearConversation);
 
                 els.closeHelp.addEventListener('click', () => els.helpModal.classList.remove('open'));
                 els.helpModal.addEventListener('click', (e) => {
@@ -520,6 +550,73 @@ CURRENT MODEL: ${state.currentModel}`;
 
             function scrollToBottom() {
                 els.messagesArea.scrollTop = els.messagesArea.scrollHeight;
+            }
+
+            async function clearConversation() {
+                if (state.isProcessing) return;
+                
+                state.isProcessing = true;
+                els.clearBtn.disabled = true;
+                els.clearBtn.textContent = 'CLEARING...';
+                els.clearBtn.style.opacity = '0.6';
+
+                try {
+                    // Step 1: Send /new command to backend
+                    const res = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message: '/new',
+                            mode_llm: state.currentModel,
+                            mode_stream: 'true',
+                            mode_context: 'yes'
+                        })
+                    });
+
+                    var contentType = res.headers.get('content-type') || '';
+                    if (contentType.indexOf('application/json') === -1) {
+                        var rawText = await res.text();
+                        console.error('Non-JSON response from /api/chat:', {
+                            status: res.status,
+                            statusText: res.statusText,
+                            body: rawText
+                        });
+                        throw new Error('Server returned ' + res.status + ' ' + res.statusText + ' (non-JSON response)');
+                    }
+
+                    const data = await res.json();
+
+                    if (!res.ok) {
+                        throw new Error(data.error || ('Request failed with status ' + res.status));
+                    }
+                    if (data.error) throw new Error(data.error);
+
+                    // Step 2: Display the /new response from system
+                    appendMessage('assistant', data.response);
+                    state.currentModel = data.mode_llm || state.currentModel;
+
+                    // Step 3: Wait 2 seconds
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+
+                    // Step 4: Clear the conversation on screen
+                    els.messagesArea.innerHTML = '';
+                    els.emptyState.style.display = 'flex';
+                    
+                    // Also clear the session history on backend
+                    await fetch('/api/session', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reset: true })
+                    });
+
+                } catch (e) {
+                    appendMessage('assistant', '[ERROR] Clear failed: ' + e.message);
+                } finally {
+                    state.isProcessing = false;
+                    els.clearBtn.disabled = false;
+                    els.clearBtn.textContent = 'CLEAR';
+                    els.clearBtn.style.opacity = '1';
+                }
             }
 
             async function checkConnection() {
