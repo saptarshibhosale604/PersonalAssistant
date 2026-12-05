@@ -43,6 +43,9 @@ delete*.txt
 temp.*
 *.bak
 
+# Temp directories at any first-level depth (e.g., UI/Temp/)
+*/Temp/
+
 # State files generated dynamically
 state.json
 **/state.json
