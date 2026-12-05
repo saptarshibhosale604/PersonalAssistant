@@ -4,7 +4,7 @@ README / Overview:
 PersonalAssistant Web UI Startup Script (start_webui.py)
 
 Launches the Flask Web UI bridge on port 5001.
-Architecture mirrors WAHA bridge: Flask → CLI.ProcessCLIInput() → Agent.Main()
+Architecture mirrors WAHA bridge: Flask -> CLI.ProcessCLIInput() -> Agent.Main()
 
 Usage:
     python Script/start_webui.py
@@ -14,13 +14,12 @@ Usage:
 import os
 import sys
 import subprocess
-import time
 from pathlib import Path
 
 def main():
-    print("╔══════════════════════════════════════════════════════════════╗")
-    print("║  RPI TACTICAL WEB UI - STARTUP SEQUENCE INITIATED           ║")
-    print("╚══════════════════════════════════════════════════════════════╝")
+    print("=" * 60)
+    print("  RPI TACTICAL WEB UI - STARTUP SEQUENCE INITIATED")
+    print("=" * 60)
     
     # Project root
     root_dir = Path(r"E:\WORK\PROJECT\git\PersonalAssistant")
@@ -35,43 +34,8 @@ def main():
     print(f"[INFO] Project root: {root_dir}")
     print(f"[INFO] Web UI entry: {webapp_path}")
     
-    # Check Docker (needed for Ollama local models)
-    print("\n[STEP 01] Checking Docker status...")
-    docker_running = False
-    try:
-        res = subprocess.run(["docker", "info"], capture_output=True, text=True)
-        if res.returncode == 0:
-            docker_running = True
-            print("[SUCCESS] Docker is running")
-        else:
-            print("[WARN] Docker not running - local Ollama models unavailable")
-    except Exception:
-        print("[WARN] Docker not accessible - local Ollama models unavailable")
-    
-    # Check Ollama if Docker running
-    if docker_running:
-        print("\n[STEP 02] Checking Ollama container...")
-        try:
-            res = subprocess.run(["docker", "ps", "--filter", "name=ollamaLocal", "--format", "{{.Names}}"], capture_output=True, text=True)
-            if "ollamaLocal" in res.stdout:
-                print("[SUCCESS] Ollama container 'ollamaLocal' is running")
-            else:
-                print("[INFO] Ollama container not found. Starting...")
-                subprocess.run([
-                    "docker", "run", "-d", "--rm",
-                    "-v", "ollama:/root/.ollama",
-                    "-v", f"{root_dir}:/root/ProjectRpi",
-                    "-p", "11434:11434",
-                    "--name", "ollamaLocal",
-                    "personal_assistant"
-                ], check=False)
-                print("Waiting for Ollama to initialize...")
-                time.sleep(10)
-        except Exception as e:
-            print(f"[WARN] Ollama check failed: {e}")
-    
     # Verify environment
-    print("\n[STEP 03] Verifying environment configuration...")
+    print("\n[STEP] Verifying environment configuration...")
     env_path = root_dir / "CloudPII" / "EnvVars" / ".env"
     if env_path.exists():
         print(f"[SUCCESS] Environment config found: {env_path}")
@@ -80,13 +44,13 @@ def main():
         print("       Cloud API models (Gemini, Groq, etc.) may not work")
     
     # Launch Web UI
-    print("\n[STEP 04] Launching RPI Tactical Web UI...")
-    print("══════════════════════════════════════════════════════════════")
+    print("\n[STEP] Launching RPI Tactical Web UI...")
+    print("=" * 60)
     print("  Web UI will be available at: http://localhost:5001")
-    print("  Architecture: Flask → CLI.ProcessCLIInput() → Agent.Main()")
+    print("  Architecture: Flask -> CLI.ProcessCLIInput() -> Agent.Main()")
     print("  Theme: Dark Military Tactical")
     print("  Models: 17 available (Local Ollama + Cloud APIs)")
-    print("══════════════════════════════════════════════════════════════")
+    print("=" * 60)
     print("\nPress Ctrl+C to stop the server\n")
     
     try:

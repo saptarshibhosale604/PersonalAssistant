@@ -502,6 +502,19 @@ def _build_llm_for_mode(modeLLM: str):
         llm = ChatHuggingFace(llm=llm_endpoint)
         TOOLS = toolsManager.Main("get")  # "get": fetch tools list
 
+    elif modeLLM == "globalFreeModel01":
+        llm = ChatOpenAI(
+            model="deepseek-v4.1-flash",
+            base_url="https://freemodel.in/v1",
+            api_key="fm_1acddaae438557b2fd893f8ad174a2ee792226baa3ab73aa",
+            streaming=False,
+            max_tokens=DEFAULT_MAX_TOKENS,
+            temperature=DEFAULT_TEMPERATURE,
+            max_retries=DEFAULT_MAX_RETRIES,
+            http_client=_get_proxy_free_client(),
+        )
+        TOOLS = toolsManager.Main("get")  # "get": fetch tools list
+
     else:
         logger.warning(f"Unknown mode-llm '{modeLLM}' (names are case-sensitive); keeping previous LLM.")
         return LLM  # return the existing global LLM
@@ -706,7 +719,12 @@ def ExtractStreamContent(streamMode: str, content) -> str:
         messageType = getattr(messageChunk, "type", messageChunk.__class__.__name__)
         if messageType == "tool":
             FormatMessageTypes("ToolMessage")
-            print(f"{messageChunk.text}", end="", flush=True)
+            try:
+                print(f"{messageChunk.text}", end="", flush=True)
+            except UnicodeEncodeError:
+                # Handle emoji/unicode on Windows cp1252
+                safe_text = messageChunk.text.encode('ascii', 'replace').decode('ascii')
+                print(f"{safe_text}", end="", flush=True)
             print()
             FormatMessageTypes("")
             time.sleep(2)
@@ -716,7 +734,11 @@ def ExtractStreamContent(streamMode: str, content) -> str:
             # Tool results are not part of the agent's reply text
             return ""
         else:
-            print(f"{messageChunk.text}", end="", flush=True)
+            try:
+                print(f"{messageChunk.text}", end="", flush=True)
+            except UnicodeEncodeError:
+                safe_text = messageChunk.text.encode('ascii', 'replace').decode('ascii')
+                print(f"{safe_text}", end="", flush=True)
 
         # .text flattens provider content blocks (e.g. Gemini returns a list) into a plain string
         return messageChunk.text or ""

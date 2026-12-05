@@ -1099,9 +1099,17 @@ def ProcessCLIInput(userInput: str) -> Any:
     USER_INPUT_COUNT += 1
 
     if userInput and len(userInput.strip()) > 0:
+        print(f"[ProcessCLIInput] Starting turn {USER_INPUT_COUNT}", flush=True)
         turn = begin_turn(USER_INPUT_COUNT, userInput)
+        print(f"[ProcessCLIInput] Turn started", flush=True)
         try:
+            print(f"[ProcessCLIInput] Calling Processing...", flush=True)
             assistantOutput = Processing(userInput)
+            try:
+                print(f"[ProcessCLIInput] Processing returned: {repr(assistantOutput)[:100]}", flush=True)
+            except UnicodeEncodeError:
+                safe_repr = repr(assistantOutput)[:100].encode('ascii', 'replace').decode('ascii')
+                print(f"[ProcessCLIInput] Processing returned: {safe_repr}", flush=True)
             if assistantOutput is not None:
                 Output(assistantOutput)
                 set_agent_output(str(assistantOutput))
@@ -1113,6 +1121,9 @@ def ProcessCLIInput(userInput: str) -> Any:
                     current_turn.set_agent_output("(No output or command handled)")
                 return "(No output or command handled)"
         except Exception as e:
+            print(f"[ProcessCLIInput] Exception: {type(e).__name__}: {e}", flush=True)
+            import traceback
+            traceback.print_exc()
             from Log.turn_logger import get_current_turn
             current_turn = get_current_turn()
             if current_turn:

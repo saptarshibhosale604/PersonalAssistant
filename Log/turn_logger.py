@@ -96,19 +96,31 @@ def _format_tokens_per_second(output_tokens: Optional[int], duration_s: Optional
 def _flush_session_to_disk() -> None:
     """Write the complete session object to the JSON log file and a corresponding Markdown file."""
     try:
+        # Use the dedicated JSON log path from custom_logger
+        json_path = getattr(custom_logger, 'json_log_path', None)
+        if not json_path:
+            # Fallback: derive from log_path
+            json_path = os.path.splitext(custom_logger.log_path)[0] + ".json"
+        
+        # DEBUG
+        print(f"[TURN_LOGGER] log_path={custom_logger.log_path}", flush=True)
+        # print(f"[TURN_LOGGER] json_log_path={getattr(custom_logger, 'json_log_path', 'NOT SET')}", flush=True)
+        print(f"[TURN_LOGGER] json_path={json_path}", flush=True)
+        
         session_data = {
             "session_meta": {
                 "log_file": os.path.basename(custom_logger.log_path),
+                "json_file": os.path.basename(json_path),
                 "created_at": datetime.now(timezone.utc).isoformat(),
             },
             "turns": _session_turns
         }
         # 1. Write JSON log
-        with open(custom_logger.log_path, "w", encoding="utf-8") as f:
+        with open(json_path, "w", encoding="utf-8") as f:
             json.dump(session_data, f, indent=2, ensure_ascii=False)
 
         # 2. Write Markdown log sidecar (.md)
-        md_path = os.path.splitext(custom_logger.log_path)[0] + ".md"
+        md_path = os.path.splitext(json_path)[0] + ".md"
         md_lines = [
             f"# Session Log: {os.path.basename(custom_logger.log_path)}",
             f"",

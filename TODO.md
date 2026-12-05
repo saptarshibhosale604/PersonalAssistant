@@ -101,3 +101,7 @@ Traceback (most recent call last):
            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 UnicodeDecodeError: 'charmap' codec can't decode byte 0x8f in position 6297: character maps to <undefined>
 - b, at the start show the log file name
+- a, think about todo manager tool
+- c, chicken manchaw soup
+- c, panipuri/chat dal
+- c, chicken angara

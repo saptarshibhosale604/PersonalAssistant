@@ -27,8 +27,11 @@ session_id_str = f"{next_id:04d}"
 
 # Generate session timestamp
 session_timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-session_filename = f"session_{session_id_str}_{session_timestamp}.json"
+session_filename = f"session_{session_id_str}_{session_timestamp}.md"
 log_path = os.path.join(log_dir, session_filename)
+
+# JSON structured log path (for turn_logger)
+json_log_path = os.path.join(log_dir, f"session_{session_id_str}_{session_timestamp}.json")
 
 # Create a custom logger
 logger = logging.getLogger('my_logger')
@@ -50,31 +53,46 @@ if not logger.handlers:
     logger.addHandler(file_handler)
     logger.addHandler(console_handler)
 
-# Optional: maintain a 'latest.json' symlink or copy in Log/ (parent of log_dir) for easy tailing
-def _update_latest_symlink(filename: str) -> None:
+# Optional: maintain a 'latest.log' symlink for text logs and 'latest.json' for structured logs
+def _update_latest_symlink(log_filename: str, json_filename: str) -> None:
     try:
         parent_dir = os.path.dirname(log_dir)
-        latest_path = os.path.join(parent_dir, "latest.json")
-        if os.path.islink(latest_path):
-            os.unlink(latest_path)
-        elif os.path.exists(latest_path):
-            os.remove(latest_path)
+        # Text log symlink
+        latest_log_path = os.path.join(parent_dir, "latest.log")
+        if os.path.islink(latest_log_path):
+            os.unlink(latest_log_path)
+        elif os.path.exists(latest_log_path):
+            os.remove(latest_log_path)
         if os.name == 'nt':
             try:
-                os.symlink(os.path.join("SessionLog", filename), latest_path)
+                os.symlink(os.path.join("SessionLog", log_filename), latest_log_path)
             except OSError:
                 pass
         else:
-            os.symlink(os.path.join("SessionLog", filename), latest_path)
+            os.symlink(os.path.join("SessionLog", log_filename), latest_log_path)
+        
+        # JSON log symlink
+        latest_json_path = os.path.join(parent_dir, "latest.json")
+        if os.path.islink(latest_json_path):
+            os.unlink(latest_json_path)
+        elif os.path.exists(latest_json_path):
+            os.remove(latest_json_path)
+        if os.name == 'nt':
+            try:
+                os.symlink(os.path.join("SessionLog", json_filename), latest_json_path)
+            except OSError:
+                pass
+        else:
+            os.symlink(os.path.join("SessionLog", json_filename), latest_json_path)
     except Exception:
         pass
 
-_update_latest_symlink(session_filename)
+_update_latest_symlink(session_filename, f"session_{session_id_str}_{session_timestamp}.json")
 
 
 def start_new_session() -> str:
-    """Closes current session file handler, increments session ID, and creates a fresh session JSON file."""
-    global log_path, session_id_str, session_filename
+    """Closes current session file handler, increments session ID, and creates a fresh session log file."""
+    global log_path, session_id_str, session_filename, json_log_path
     
     # 1. Remove old file handler from logger
     for handler in logger.handlers[:]:
@@ -98,10 +116,11 @@ def start_new_session() -> str:
     next_id = max_id + 1 if max_id >= 0 else 0
     session_id_str = f"{next_id:04d}"
 
-    # 3. Generate new timestamp & filename
+    # 3. Generate new timestamp & filenames
     session_timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    session_filename = f"session_{session_id_str}_{session_timestamp}.json"
+    session_filename = f"session_{session_id_str}_{session_timestamp}.md"
     log_path = os.path.join(log_dir, session_filename)
+    json_log_path = os.path.join(log_dir, f"session_{session_id_str}_{session_timestamp}.json")
 
     # 4. Add new file handler
     file_handler = logging.FileHandler(log_path, encoding='utf-8')
@@ -113,7 +132,7 @@ def start_new_session() -> str:
     from Log import turn_logger
     turn_logger.reset_session_turns()
 
-    # 6. Update latest.json symlink
-    _update_latest_symlink(session_filename)
+    # 6. Update latest symlinks
+    _update_latest_symlink(session_filename, f"session_{session_id_str}_{session_timestamp}.json")
 
     return log_path

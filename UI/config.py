@@ -42,7 +42,8 @@ modeConfigInitializationJson = {
             'globalNvidia01': 'Model running on cloud / NVIDIA Build meta/llama-3.1-70b-instruct (Complex reasoning & tool use)',
             'globalNvidia02': 'Model running on cloud / NVIDIA Build mistralai/mistral-large-2-instruct (General tasks & generation)',
             'globalHuggingFace01': 'Model running on cloud / Hugging Face model 01 (Mistral / Llama)',
-            'globalHuggingFace02': 'Model running on cloud / Hugging Face model 02 (Qwen / Phi)'
+            'globalHuggingFace02': 'Model running on cloud / Hugging Face model 02 (Qwen / Phi)',
+            'globalFreeModel01': 'Model running on cloud / testing'
         }
     },
     'mode-stream': {

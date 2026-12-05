@@ -118,3 +118,9 @@ gen_key.ps1
 help_output.txt
 temp.txt
 UI/WhatsApp/*.png
+
+# Test scripts
+test*.py
+
+# Generated QR code artifacts
+*quick_tunnel_qr*.png

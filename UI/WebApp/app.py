@@ -90,8 +90,17 @@ def chat():
         # Process through CLI pipeline (same as WAHA bridge)
         logger.info(f"[WebUI] Processing message for session {web_session['session_id']}: {user_message[:50]}")
         
+        # DEBUG: Check log paths
+        from Log import custom_logger
+        logger.info(f"[WebUI] Text log path: {custom_logger.log_path}")
+        logger.info(f"[WebUI] JSON log path: {getattr(custom_logger, 'json_log_path', 'NOT SET')}")
+        print(f"[WebUI DEBUG] Text log path: {custom_logger.log_path}", flush=True)
+        print(f"[WebUI DEBUG] JSON log path: {getattr(custom_logger, 'json_log_path', 'NOT SET')}", flush=True)
+        
         # Use the same ProcessCLIInput that WAHA bridge uses
+        print(f"[WebUI DEBUG] Calling CLI.ProcessCLIInput...", flush=True)
         response = CLI.ProcessCLIInput(user_message)
+        print(f"[WebUI DEBUG] CLI.ProcessCLIInput returned: {repr(response)[:100]}", flush=True)
         
         if response is None:
             response = "(No output or command handled)"
@@ -212,12 +221,12 @@ def health():
     })
 
 if __name__ == "__main__":
-    print(f"╔══════════════════════════════════════════════════════════════╗")
-    print(f"║  RPI TACTICAL WEB UI - PERSONAL ASSISTANT BRIDGE            ║")
-    print(f"║  Port: {WEB_UI_PORT}                                              ║")
-    print(f"║  Architecture: Flask → LangChain Agent → Response           ║")
-    print(f"║  Theme: Dark Military Tactical                              ║")
-    print(f"╚══════════════════════════════════════════════════════════════╝")
+    print("=" * 60)
+    print("  RPI TACTICAL WEB UI - PERSONAL ASSISTANT BRIDGE")
+    print(f"  Port: {WEB_UI_PORT}")
+    print("  Architecture: Flask -> LangChain Agent -> Response")
+    print("  Theme: Dark Military Tactical")
+    print("=" * 60)
     print(f"\n[WebUI] Starting on http://0.0.0.0:{WEB_UI_PORT}")
     print(f"[WebUI] Default LLM: {os.getenv('DEFAULT_WEB_LLM', 'globalGemini02')}")
     print(f"[WebUI] Thread namespace: {DEFAULT_THREAD_ID}+")
