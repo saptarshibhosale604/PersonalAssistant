@@ -2,11 +2,11 @@
 """
 Cloudflare Quick Tunnel QR Code Generator
 ==========================================
-Runs: C:\\Users\\LENOVO\\bin\\cloudflared.exe tunnel --url http://localhost:5001
+Runs: C:\\Users\\LENOVO\\bin\\cloudflared.exe tunnel --url http://localhost:5001/
 Captures the ephemeral trycloudflare.com URL and generates a QR code for easy scanning.
 
 Author: RPI Tactical AI
-Mission: Expose Flask Web UI (port 5001) via Cloudflare Quick Tunnel + QR Code
+Mission: Expose Flask Web UI (port 5001/) via Cloudflare Quick Tunnel + QR Code
 """
 
 import subprocess
@@ -34,7 +34,7 @@ class CloudflareQuickTunnelQR:
     def __init__(
         self,
         cloudflared_path: str = r"C:\\Users\\LENOVO\\bin\\cloudflared.exe",
-        local_url: str = "http://localhost:5001",
+        local_url: str = "http://localhost:5001/",
         qr_output_path: str = "quick_tunnel_qr.png",
         qr_scale: int = 10,
         qr_border: int = 4,
@@ -251,7 +251,7 @@ def main():
     """Entry point."""
     # Configuration - modify these if needed
     CLOUDFLARED_PATH = r"C:\\Users\\LENOVO\\bin\\cloudflared.exe"
-    LOCAL_URL = "http://localhost:5001"
+    LOCAL_URL = "http://localhost:5001/"
     QR_OUTPUT = "quick_tunnel_qr.png"
 
     # Allow command-line overrides

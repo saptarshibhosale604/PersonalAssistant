@@ -61,10 +61,17 @@ def get_or_create_web_session(session_id: str = None) -> dict:
 
 @app.route("/")
 def index():
-    """Serve the main chat interface."""
+    """Serve the main chat interface (formerly minimal)."""
     web_session = get_or_create_web_session(session.get("web_session_id"))
     session["web_session_id"] = web_session["session_id"]
     return render_template("index.html", session=web_session)
+
+@app.route("/old")
+def old_interface():
+    """Serve the old chat interface (formerly index)."""
+    web_session = get_or_create_web_session(session.get("web_session_id"))
+    session["web_session_id"] = web_session["session_id"]
+    return render_template("old.html", session=web_session)
 
 @app.route("/api/chat", methods=["POST"])
 def chat():

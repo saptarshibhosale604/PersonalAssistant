@@ -92,6 +92,7 @@ PersonalAssistant/
 | Document | Purpose |
 |----------|---------|
 | [`README/README_CloudPIISync.md`](README/README_CloudPIISync.md) | MEGA sync setup for CloudPII folder (zero-knowledge encryption) |
+| [`README/README_Cloudflare_Tunnel_Windows_Setup.md`](README/README_Cloudflare_Tunnel_Windows_Setup.md) | Cloudflare Zero Trust Tunnel for Windows native Flask Web UI exposure |
 | [`README/README_GOOGLE_MAPS.md`](README/README_GOOGLE_MAPS.md) | Google Maps toolkit setup (Geocoding, Directions, Places, Distance Matrix) |
 | [`README/README_GOOGLE_WORKSPACE.md`](README/README_GOOGLE_WORKSPACE.md) | Gmail & Calendar OAuth setup, tool registration, token management |
 | [`README/README_TTS.md`](README/README_TTS.md) | Dual TTS engines: Piper (local neural) + gTTS (cloud fallback) |
