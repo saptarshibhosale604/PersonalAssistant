@@ -133,6 +133,8 @@ def main():
     status_ready = False
     max_attempts = 30
     attempt = 0
+    failed_count = 0
+    max_failed_before_qr = 5
     
     while attempt < max_attempts and not status_ready:
         attempt += 1
@@ -180,6 +182,40 @@ def main():
                     
                     print(f"Please scan the QR code (opened automatically or via dashboard at {base_url}/dashboard/)")
                     input("Press Enter once you have scanned the QR code and WhatsApp is connected...")
+                elif status == "FAILED":
+                    failed_count += 1
+                    print(f"[WARN] Session status is FAILED (count: {failed_count}/{max_failed_before_qr})")
+                    
+                    if failed_count >= max_failed_before_qr:
+                        print(f"\n[TACTICAL ACTION] Session FAILED {max_failed_before_qr} times. Attempting to fetch QR code for re-authentication...")
+                        try:
+                            # Try to get QR code for re-authentication
+                            for qr_url in [
+                                f"{base_url}/api/sessions/{session_name}/auth/qr?format=image",
+                                f"{base_url}/api/auth/qr?session={session_name}&format=image",
+                                f"{base_url}/api/screenshot?session={session_name}"
+                            ]:
+                                qr_res = requests.get(qr_url, headers={"x-api-key": api_key}, timeout=5)
+                                if qr_res.status_code == 200:
+                                    qr_path = Path(r"E:\WORK\PROJECT\git\PersonalAssistant\UI\WhatsApp\qr_code.png")
+                                    qr_path.write_bytes(qr_res.content)
+                                    print(f"[SUCCESS] QR Code saved to: {qr_path.absolute()}")
+                                    try:
+                                        os.startfile(str(qr_path.absolute()))
+                                    except Exception:
+                                        pass
+                                    break
+                            print(f"[!] WAHA requires WhatsApp re-authentication (QR Code required)!")
+                            print(f"Please scan the QR code (opened automatically or via dashboard at {base_url}/dashboard/)")
+                            input("Press Enter once you have scanned the QR code and WhatsApp is connected...")
+                            failed_count = 0  # Reset counter after QR attempt
+                        except Exception as qr_err:
+                            print(f"[WARN] Could not fetch QR code: {qr_err}")
+                            print("[INFO] Waiting 3 seconds before retry...")
+                            time.sleep(3)
+                    else:
+                        print("[INFO] Waiting 3 seconds before retry...")
+                        time.sleep(3)
                 else:
                     print(f"[INFO] Status is '{status}'. Waiting 3 seconds...")
                     time.sleep(3)
