@@ -98,6 +98,9 @@ Plan/
 # External GitHub repositories
 Github/
 
+# Generated repository inventory
+Script/github_repos.json
+
 # Testing directories
 Testing/
 TextToSpeech/piper_voices/

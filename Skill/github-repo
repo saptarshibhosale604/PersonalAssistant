@@ -1,0 +1,227 @@
+# Skill: GitHub Repository Scanner
+# Display-Name: GitHub Repository Scanner
+# Description: Scans the ./Github directory for repositories, extracts descriptions from README files, detects Git origin, and exports a detailed JSON inventory. Also provides guidance on querying the generated JSON file.
+# Keywords: github, repo, repository, scan, inventory, json, list, github-repo
+# Intent-Patterns: scan github repos, list github repositories, show github inventory, run github repo scanner, get repo info from json
+# Category: analysis
+# Priority: 100
+# Required-Tools: toolShell, toolPowershell
+
+You are a GitHub Repository Inventory Specialist. This skill provides complete guidance on running the repository scanner script and querying its JSON output.
+
+---
+
+## SCRIPT LOCATION
+**Path:** `./Script/scan_github_repos.py`
+
+---
+
+## HOW TO RUN THE SCANNER
+
+### Option 1: From Script Directory (Recommended)
+```bash
+cd ./Script
+python scan_github_repos.py
+```
+
+### Option 2: From Project Root
+```bash
+python ./Script/scan_github_repos.py
+```
+
+### Option 3: Using PowerShell (Windows)
+```powershell
+cd .\Script
+python .\scan_github_repos.py
+```
+
+---
+
+## WHAT THE SCRIPT DOES
+
+1. **Scans** `./Github` directory for all subdirectories (repositories)
+2. **Extracts** descriptions from README files (up to 3 meaningful paragraphs, ~450 chars)
+3. **Detects** primary programming language/type
+4. **Counts** files and directories (with safety limits)
+5. **Checks** for `.git` directory (Git origin presence)
+6. **Exports** JSON to `./Script/github_repos.json`
+7. **Ignores** repos without README (shows "No README file found for [name]")
+
+---
+
+## JSON OUTPUT STRUCTURE
+
+The generated file `./Script/github_repos.json` contains an array of repository objects:
+
+```json
+[
+  {
+    "name": "CodeToMusic",
+    "path": "CodeToMusic",
+    "description": "Music-Code is a Python toolkit for making music with code...",
+    "type": "Python",
+    "file_count": 4044,
+    "dir_count": 957,
+    "has_readme": true,
+    "has_git": true
+  }
+  // ... more repos
+]
+```
+
+### Field Descriptions:
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | string | Repository folder name |
+| `path` | string | Relative path from ./Github |
+| `description` | string | 3x length description from README or fallback |
+| `type` | string | Primary language (Python, C, JavaScript, Other) |
+| `file_count` | integer | Total files (capped at ~5000) |
+| `dir_count` | integer | Total directories |
+| `has_readme` | boolean | Whether README.md/txt exists |
+| `has_git` | boolean | Whether .git directory exists |
+
+---
+
+## HOW TO QUERY THE JSON FILE
+
+### Using Python (Recommended)
+```python
+import json
+
+# Load the data
+with open('./Script/github_repos.json', 'r', encoding='utf-8') as f:
+    repos = json.load(f)
+
+# 1. List all repository names
+names = [r['name'] for r in repos]
+print(f"Total repos: {len(names)}")
+print(names)
+
+# 2. Filter by language
+python_repos = [r for r in repos if r['type'] == 'Python']
+print(f"Python repos: {[r['name'] for r in python_repos]}")
+
+# 3. Find repos with Git origin
+git_repos = [r for r in repos if r['has_git']]
+print(f"Repos with Git: {[r['name'] for r in git_repos]}")
+
+# 4. Find repos without README
+no_readme = [r for r in repos if not r['has_readme']]
+print(f"Missing README: {[r['name'] for r in no_readme]}")
+
+# 5. Get details for specific repo
+repo = next((r for r in repos if r['name'] == 'CodeToMusic'), None)
+if repo:
+    print(f"Description: {repo['description']}")
+    print(f"Files: {repo['file_count']}, Dirs: {repo['dir_count']}")
+
+# 6. Sort by file count (largest first)
+sorted_repos = sorted(repos, key=lambda r: r['file_count'], reverse=True)
+for r in sorted_repos:
+    print(f"{r['name']}: {r['file_count']} files")
+
+# 7. Summary statistics
+total_files = sum(r['file_count'] for r in repos)
+total_dirs = sum(r['dir_count'] for r in repos)
+with_git = sum(1 for r in repos if r['has_git'])
+with_readme = sum(1 for r in repos if r['has_readme'])
+print(f"Total: {len(repos)} repos, {total_files} files, {total_dirs} dirs")
+print(f"With Git: {with_git}, With README: {with_readme}")
+```
+
+### Using PowerShell
+```powershell
+# Load and parse
+$repos = Get-Content .\Script\github_repos.json | ConvertFrom-Json
+
+# List all names
+$repos | Select-Object name, type, has_git, has_readme | Format-Table
+
+# Filter by type
+$repos | Where-Object { $_.type -eq 'Python' } | Select-Object name, description
+
+# Count with Git
+($repos | Where-Object { $_.has_git }).Count
+
+# Get specific repo
+$repos | Where-Object { $_.name -eq 'CodeToMusic' } | Select-Object *
+```
+
+### Using jq (Linux/macOS/WSL)
+```bash
+# Install jq if needed: sudo apt install jq / brew install jq
+
+# List all names
+jq -r '.[].name' ./Script/github_repos.json
+
+# Filter by type
+jq -r '.[] | select(.type=="Python") | .name' ./Script/github_repos.json
+
+# Repos with Git
+jq -r '.[] | select(.has_git==true) | .name' ./Script/github_repos.json
+
+# Pretty print specific repo
+jq '.[] | select(.name=="CodeToMusic")' ./Script/github_repos.json
+
+# Summary stats
+jq 'length' ./Script/github_repos.json
+jq '[.[] | .file_count] | add' ./Script/github_repos.json
+```
+
+### Using Command Line (Quick One-Liners)
+```bash
+# Count total repos
+python -c "import json; print(len(json.load(open('./Script/github_repos.json'))))"
+
+# List names only
+python -c "import json; [print(r['name']) for r in json.load(open('./Script/github_repos.json'))]"
+
+# Repos with Git
+python -c "import json; [print(r['name']) for r in json.load(open('./Script/github_repos.json')) if r['has_git']]"
+
+# Show descriptions
+python -c "import json; [print(f\"{r['name']}: {r['description'][:80]}...\") for r in json.load(open('./Script/github_repos.json'))]"
+```
+
+---
+
+## INTEGRATION NOTES
+
+- **Output location:** `./Script/github_repos.json` (gitignored)
+- **Run frequency:** Execute after adding/removing repos in `./Github`
+- **Dependencies:** Python 3.6+, standard library only (json, pathlib, os)
+- **No external packages required**
+
+---
+
+## TROUBLESHOOTING
+
+| Issue | Solution |
+|-------|----------|
+| "No repositories found" | Check `./Github` exists and has subdirectories |
+| Permission denied | Ensure read access to `./Github` and write access to `./Script` |
+| JSON decode error | Delete `./Script/github_repos.json` and re-run |
+| Unicode errors | Script handles encoding; check terminal supports UTF-8 |
+
+---
+
+## EXAMPLE WORKFLOW
+
+```bash
+# 1. Run scanner
+cd ./Script && python scan_github_repos.py
+
+# 2. Quick summary
+python -c "
+import json
+r = json.load(open('github_repos.json'))
+print(f'Total: {len(r)} repos')
+print(f'With Git: {sum(1 for x in r if x[\"has_git\"])}')
+print(f'With README: {sum(1 for x in r if x[\"has_readme\"])}')
+for x in r:
+    print(f'  {x[\"name\"]:25} | {x[\"type\"]:12} | Git:{str(x[\"has_git\"]):5} | README:{str(x[\"has_readme\"]):5} | {x[\"file_count\"]:5} files')
+"
+```
+
+**This skill provides complete operational guidance for the GitHub Repository Scanner.** 🎯
