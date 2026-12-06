@@ -139,8 +139,12 @@ def chat():
         
     except Exception as e:
         logger.exception(f"[WebUI] Error processing message: {e}")
+        import traceback
+        tb = traceback.format_exc()
+        print(f"[WebUI] FULL TRACEBACK:\n{tb}", flush=True)
         return jsonify({
             "error": f"Processing error: {str(e)}",
+            "traceback": tb,
             "session_id": web_session["session_id"]
         }), 500
 
