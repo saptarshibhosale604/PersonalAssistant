@@ -38,6 +38,9 @@
             padding: 16px 20px;
             border-bottom: 1px solid var(--border);
             background: var(--bg);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
         }
 
         .title-bar h1 {
@@ -46,6 +49,76 @@
             letter-spacing: 2px;
             text-transform: uppercase;
             color: var(--text-muted);
+        }
+
+        /* Notification toggle */
+        .notify-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .notify-toggle input[type="checkbox"] {
+            display: none;
+        }
+
+        .notify-toggle .toggle-track {
+            width: 44px;
+            height: 24px;
+            background: var(--border);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            position: relative;
+            transition: all 0.2s ease;
+        }
+
+        .notify-toggle .toggle-track::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            background: var(--text-muted);
+            border-radius: 50%;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        .notify-toggle input[type="checkbox"]:checked + .toggle-track {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .notify-toggle input[type="checkbox"]:checked + .toggle-track::after {
+            left: 24px;
+            background: var(--bg);
+        }
+
+        .notify-toggle input[type="checkbox"]:focus-visible + .toggle-track {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        .notify-toggle .toggle-label {
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            transition: color 0.2s ease;
+        }
+
+        .notify-toggle input[type="checkbox"]:checked ~ .toggle-label {
+            color: var(--accent);
+        }
+
+        .notify-toggle .toggle-tooltip {
+            font-size: 10px;
+            color: var(--text-muted);
+            opacity: 0.7;
         }
 
         /* Messages area */
@@ -290,6 +363,12 @@
     <!-- Title Bar -->
     <div class="title-bar">
         <h1>Joe</h1>
+        <label class="notify-toggle" title="Toggle notification sounds for messages">
+            <input type="checkbox" id="notifyToggle" aria-label="Enable notification sounds">
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span class="toggle-label">NOTIFY</span>
+            <span class="toggle-tooltip" id="notifyTooltip">OFF</span>
+        </label>
     </div>
 
     <!-- Messages Area -->
@@ -335,7 +414,9 @@
 
             const state = {
                 currentModel: 'globalGemini02',
-                isProcessing: false
+                isProcessing: false,
+                notifyEnabled: false,
+                audioContext: null
             };
 
             const els = {
@@ -346,7 +427,9 @@
                 helpBtn: document.getElementById('helpBtn'),
                 helpModal: document.getElementById('helpModal'),
                 closeHelp: document.getElementById('closeHelp'),
-                helpContent: document.getElementById('helpContent')
+                helpContent: document.getElementById('helpContent'),
+                notifyToggle: document.getElementById('notifyToggle'),
+                notifyTooltip: document.getElementById('notifyTooltip')
             };
 
             const HELP_TEXT = `AVAILABLE COMMANDS:
@@ -367,9 +450,98 @@ CURRENT MODEL: ${state.currentModel}`;
 
             function init() {
                 loadSession();
+                initAudioContext();
+                loadNotifyPreference();
                 bindEvents();
                 autoResizeTextarea();
                 checkConnection();
+            }
+
+            function initAudioContext() {
+                // Initialize Web Audio API context (must be created after user interaction)
+                try {
+                    state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                } catch (e) {
+                    console.warn('Web Audio API not supported:', e);
+                }
+            }
+
+            function playNotificationSound(type) {
+                if (!state.notifyEnabled || !state.audioContext) return;
+
+                // Resume audio context if suspended (browser policy)
+                if (state.audioContext.state === 'suspended') {
+                    state.audioContext.resume();
+                }
+
+                const ctx = state.audioContext;
+                const now = ctx.currentTime;
+
+                if (type === 'user') {
+                    // User message sent - descending beep
+                    const osc1 = ctx.createOscillator();
+                    const gain1 = ctx.createGain();
+                    osc1.type = 'sine';
+                    osc1.frequency.setValueAtTime(660, now); // E5
+                    osc1.frequency.exponentialRampToValueAtTime(440, now + 0.12); // A4
+                    gain1.gain.setValueAtTime(0.12, now);
+                    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc1.connect(gain1);
+                    gain1.connect(ctx.destination);
+                    osc1.start(now);
+                    osc1.stop(now + 0.2);
+                } else if (type === 'assistant') {
+                    // System reply - ascending beep, More louder
+                    const now = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(784, now); // G5
+                    osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.09); // D6
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.28, now + 0.01);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start(now);
+                    osc.stop(now + 0.23);
+                }
+            }
+
+            function loadNotifyPreference() {
+                try {
+                    const saved = localStorage.getItem('rpi_notify_enabled');
+                    if (saved !== null) {
+                        state.notifyEnabled = saved === 'true';
+                        els.notifyToggle.checked = state.notifyEnabled;
+                        els.notifyTooltip.textContent = state.notifyEnabled ? 'ON' : 'OFF';
+                    }
+                } catch (e) {
+                    console.warn('Could not load notify preference:', e);
+                }
+            }
+
+            function saveNotifyPreference() {
+                try {
+                    localStorage.setItem('rpi_notify_enabled', state.notifyEnabled.toString());
+                } catch (e) {
+                    console.warn('Could not save notify preference:', e);
+                }
+            }
+
+            function toggleNotify() {
+                state.notifyEnabled = els.notifyToggle.checked;
+                els.notifyTooltip.textContent = state.notifyEnabled ? 'ON' : 'OFF';
+                saveNotifyPreference();
+                
+                // Play test sound when enabling
+                if (state.notifyEnabled) {
+                    playNotificationSound('assistant');
+                }
             }
 
             function bindEvents() {
@@ -389,6 +561,8 @@ CURRENT MODEL: ${state.currentModel}`;
                 });
 
                 els.clearBtn.addEventListener('click', clearConversation);
+
+                els.notifyToggle.addEventListener('change', toggleNotify);
 
                 els.closeHelp.addEventListener('click', () => els.helpModal.classList.remove('open'));
                 els.helpModal.addEventListener('click', (e) => {
@@ -440,6 +614,7 @@ CURRENT MODEL: ${state.currentModel}`;
 
                 els.emptyState.style.display = 'none';
                 appendMessage('user', text);
+                playNotificationSound('user'); // Notify: user sent message
                 els.messageInput.value = '';
                 autoResizeTextarea();
                 state.isProcessing = true;
@@ -519,6 +694,7 @@ CURRENT MODEL: ${state.currentModel}`;
                     if (data.error) throw new Error(data.error);
 
                     appendMessage('assistant', data.response);
+                    playNotificationSound('assistant'); // Notify: system replied
                     state.currentModel = data.mode_llm || state.currentModel;
                 } catch (e) {
                     appendMessage('assistant', `[ERROR] ${e.message}`);
@@ -593,6 +769,7 @@ CURRENT MODEL: ${state.currentModel}`;
 
                     // Step 2: Display the /new response from system
                     appendMessage('assistant', data.response);
+                    playNotificationSound('assistant'); // Notify: system replied to /new
                     state.currentModel = data.mode_llm || state.currentModel;
 
                     // Step 3: Wait 2 seconds

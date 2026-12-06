@@ -33,7 +33,8 @@ app = Flask(__name__)
 app.secret_key = os.getenv("WEB_UI_SECRET_KEY", "rpi-tactical-web-ui-2024")
 
 # Configuration
-WEB_UI_PORT = int(os.getenv("WEB_UI_PORT", 5001))
+WEB_UI_PORT = int(os.getenv("WEB_UI_PORT", 5001)) # Production port
+# WEB_UI_PORT = int(os.getenv("WEB_UI_PORT", 5010)) # Testing port
 DEFAULT_THREAD_ID = 9999  # Web UI gets its own thread namespace
 
 # In-memory session store (replace with Redis for production scaling)
