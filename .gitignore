@@ -130,3 +130,10 @@ test*.py
 
 # Generated QR code artifacts
 *quick_tunnel_qr*.png
+
+# ToolTodo - Runtime data and config (keep toolsTodo.py only)
+Langchain/Tools/ToolTodo/priority.json
+Langchain/Tools/ToolTodo/tags.json
+Langchain/Tools/ToolTodo/todo.json
+Langchain/Tools/ToolTodo/todo.json.bak
+Langchain/Tools/ToolTodo/__pycache__/

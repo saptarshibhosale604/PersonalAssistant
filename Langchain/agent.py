@@ -1035,9 +1035,9 @@ def Main(userInput: str, threadId, modeLLM: str, modeStream: str, skill_prompt: 
 
     UpdateAgent(modeLLM, skill_prompt)
 
-    # print(f"agent.py Main : userInput {userInput}, threadId: {threadId}, "
-    #       f"modeLLM: {modeLLM}, modeStream: {modeStream}")
-    # print(f"[Info] agent.py Main : userInput, threadId: {threadId}, "
+    # print(f"agent.py Main:: "
+    #       f"skill_prompt: {skill_prompt}, "
+    #       f"userInput: {userInput}, threadId: {threadId}, "
     #       f"modeLLM: {modeLLM}, modeStream: {modeStream}")
 
     threadIdStr = "thread-" + str(threadId)

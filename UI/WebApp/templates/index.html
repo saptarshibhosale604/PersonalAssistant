@@ -635,6 +635,65 @@
             opacity: 0.7;
         }
 
+        /* Navigation Buttons - Top & Bottom */
+        .nav-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            padding: 8px 12px;
+            border-radius: var(--radius);
+            font-family: var(--font);
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            min-width: 80px;
+        }
+
+        .nav-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(0, 212, 170, 0.08);
+        }
+
+        .nav-btn:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        .nav-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .nav-btn .nav-icon {
+            font-size: 14px;
+            line-height: 1;
+        }
+
+        /* Top nav button container */
+        .top-nav-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Bottom nav button container */
+        .bottom-nav-container {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            padding: 12px 20px;
+            border-top: 1px solid var(--border);
+            background: var(--bg);
+        }
+
         /* Messages area */
         .messages {
             flex: 1;
@@ -897,7 +956,10 @@
         @media (max-width: 480px) {
             .message { max-width: 95%; }
             .input-wrapper { flex-direction: column; align-items: stretch; }
-            .help-btn { width: 100%; }
+            .input-wrapper .help-btn { width: 100%; }
+            .title-bar { flex-wrap: wrap; gap: 8px 12px; }
+            .top-nav-container { flex-wrap: wrap; gap: 8px; }
+            #clearBtn { width: auto; flex: 0 0 auto; padding: 10px 12px; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -909,12 +971,21 @@
     <!-- Title Bar -->
     <div class="title-bar">
         <h1>Joe</h1>
-        <label class="notify-toggle" title="Toggle notification sounds for messages">
-            <input type="checkbox" id="notifyToggle" aria-label="Enable notification sounds">
-            <span class="toggle-track" aria-hidden="true"></span>
-            <span class="toggle-label">NOTIFY</span>
-            <span class="toggle-tooltip" id="notifyTooltip">OFF</span>
-        </label>
+        <div class="top-nav-container">
+            <!-- Top: DOWN button (go to bottom and focus the input box) -->
+            <button class="nav-btn" id="topNavBtn" aria-label="Go to input box" title="Go down to the message input">
+                <span class="nav-icon" aria-hidden="true">⇣</span>
+                <span class="nav-label">DOWN</span>
+            </button>
+            <button class="help-btn" id="clearBtn" aria-label="Clear conversation" title="Clear: sends /new, waits for response, then clears screen">CLEAR</button>
+            <button class="help-btn" id="helpBtn" aria-label="Show help">HELP</button>
+            <label class="notify-toggle" title="Toggle notification sounds for messages">
+                <input type="checkbox" id="notifyToggle" aria-label="Enable notification sounds">
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span class="toggle-label">NOTIFY</span>
+                <span class="toggle-tooltip" id="notifyTooltip">OFF</span>
+            </label>
+        </div>
     </div>
 
     <!-- Messages Area -->
@@ -927,14 +998,26 @@
         </div>
     </div>
 
+    <!-- Bottom Navigation Bar -->
+    <div class="bottom-nav-container" id="bottomNavBar" style="display: flex;">
+        <!-- UP button: scroll up toward the top header -->
+        <button class="nav-btn" id="upNavBtn" aria-label="Scroll up" title="Scroll up to the top header">
+            <span class="nav-icon" aria-hidden="true">⇑</span>
+            <span class="nav-label">UP</span>
+        </button>
+        <!-- REPLY button: go to start of last assistant message -->
+        <button class="nav-btn" id="lastNavBtn" aria-label="Go to last assistant message" title="Jump to the last assistant reply">
+            <span class="nav-icon" aria-hidden="true">⇡</span>
+            <span class="nav-label">REPLY</span>
+        </button>
+    </div>
+
     <!-- Input Area -->
     <div class="input-area">
         <div class="input-wrapper">
             <div class="input-field-container">
                 <textarea class="input-field" id="messageInput" placeholder="Type a message..." aria-label="Message input" rows="1" spellcheck="false"></textarea>
             </div>
-            <button class="help-btn" id="clearBtn" aria-label="Clear conversation" title="Clear: sends /new, waits for response, then clears screen">CLEAR</button>
-            <button class="help-btn" id="helpBtn" aria-label="Show help">HELP</button>
         </div>
     </div>
 
@@ -968,7 +1051,11 @@
                 closeHelp: document.getElementById('closeHelp'),
                 helpContent: document.getElementById('helpContent'),
                 notifyToggle: document.getElementById('notifyToggle'),
-                notifyTooltip: document.getElementById('notifyTooltip')
+                notifyTooltip: document.getElementById('notifyTooltip'),
+                topNavBtn: document.getElementById('topNavBtn'),
+                bottomNavBar: document.getElementById('bottomNavBar'),
+                lastNavBtn: document.getElementById('lastNavBtn'),
+                upNavBtn: document.getElementById('upNavBtn')
             };
 
             const HELP_TEXT = `AVAILABLE COMMANDS:
@@ -994,7 +1081,55 @@ CURRENT MODEL: ${state.currentModel}`;
                 bindEvents();
                 autoResizeTextarea();
                 checkConnection();
+                updateBottomNavVisibility(); // Initialize bottom nav visibility
+
+                // DEV/TEST ONLY: append ?test=1 to the URL to auto-fill the thread
+                // with sample user/assistant messages (no backend calls involved).
+                if (new URLSearchParams(window.location.search).get('test') === '1') {
+                    injectTestMessages();
+                }
             }
+
+            // DEV/TEST ONLY: fills the conversation with random sample messages so the
+            // UI (scrolling, nav buttons, bubbles) can be checked without a live backend.
+            // Call manually from the browser console too: testAddMessages(20)
+            function injectTestMessages(count) {
+                testAddMessages(count);
+            }
+
+            function testAddMessages(count) {
+                count = count || 14;
+                const sampleReplies = [
+                    "Sure thing — here's what I found.",
+                    "That should be fixed now, give it a try.",
+                    "Here's a quick summary of the changes.",
+                    "I've queued that up, it'll run shortly.",
+                    "Good question — let me break it down for you.",
+                    "Done! Let me know if you want any tweaks.",
+                    "Here's a code snippet that should help:\n\n```js\nconsole.log('hello');\n```",
+                    "Just a heads up, that setting is off by default.",
+                    "All good on my end — anything else?",
+                    "Here's the status: everything looks healthy."
+                ];
+                const sampleUser = [
+                    "how are we doing on this",
+                    "can you check the logs",
+                    "what's the status",
+                    "looks good, thanks",
+                    "one more thing",
+                    "hey there",
+                    "how is everything going?",
+                    "any updates?"
+                ];
+                els.emptyState.style.display = 'none';
+                for (let i = 0; i < count; i++) {
+                    const user = sampleUser[Math.floor(Math.random() * sampleUser.length)];
+                    const reply = sampleReplies[Math.floor(Math.random() * sampleReplies.length)];
+                    appendMessage('user', user);
+                    appendMessage('assistant', reply);
+                }
+            }
+            window.testAddMessages = testAddMessages;
 
             function initAudioContext() {
                 // Initialize Web Audio API context (must be created after user interaction)
@@ -1103,6 +1238,13 @@ CURRENT MODEL: ${state.currentModel}`;
 
                 els.notifyToggle.addEventListener('change', toggleNotify);
 
+                // Top nav button: DOWN (go to the input box)
+                els.topNavBtn.addEventListener('click', goToInput);
+
+                // Bottom nav buttons
+                els.lastNavBtn.addEventListener('click', scrollToLastAssistant);
+                els.upNavBtn.addEventListener('click', scrollUp);
+
                 els.closeHelp.addEventListener('click', () => els.helpModal.classList.remove('open'));
                 els.helpModal.addEventListener('click', (e) => {
                     if (e.target === els.helpModal) els.helpModal.classList.remove('open');
@@ -1115,6 +1257,65 @@ CURRENT MODEL: ${state.currentModel}`;
                         els.messageInput.focus();
                     }
                 });
+
+                // Listen for scroll to show/hide bottom nav
+                els.messagesArea.addEventListener('scroll', updateBottomNavVisibility);
+            }
+
+            // Navigation Functions
+            function scrollToBottom() {
+                // Only scroll the messages area (the actual scroll container)
+                els.messagesArea.scrollTo({ 
+                    top: els.messagesArea.scrollHeight, 
+                    behavior: 'smooth' 
+                });
+            }
+
+            function goToInput() {
+                // DOWN button: scroll to the bottom and move focus into the input textarea
+                scrollToBottom();
+                els.messageInput.focus();
+            }
+
+            function scrollToLastAssistant() {
+                const messages = els.messagesArea.querySelectorAll('.message.assistant');
+                if (messages.length > 0) {
+                    const lastAssistant = messages[messages.length - 1];
+                    // Reliable: scrolls element into view with padding
+                    lastAssistant.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                    els.messagesArea.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }
+
+            function scrollUp() {
+                // Scroll up by one viewport height - using scrollTo for better compatibility
+                const scrollAmount = els.messagesArea.clientHeight;
+                const currentScrollTop = els.messagesArea.scrollTop;
+                const targetScrollTop = Math.max(0, currentScrollTop - scrollAmount);
+                
+                els.messagesArea.scrollTo({
+                    top: targetScrollTop,
+                    behavior: 'smooth'
+                });
+            }
+
+            function updateBottomNavVisibility() {
+                const messagesArea = els.messagesArea;
+                const scrollTop = messagesArea.scrollTop;
+                
+                const atTop = scrollTop <= 50;
+                
+                // Bottom nav bar is always visible; only the individual buttons
+                // enable/disable based on whether there's anywhere to go.
+                els.bottomNavBar.style.display = 'flex';
+                
+                // Disable UP button if at top
+                els.upNavBtn.disabled = atTop;
+                
+                // Disable REPLY button if no assistant messages
+                const hasAssistantMessages = messagesArea.querySelectorAll('.message.assistant').length > 0;
+                els.lastNavBtn.disabled = !hasAssistantMessages;
             }
 
             function autoResizeTextarea() {
@@ -1249,6 +1450,7 @@ CURRENT MODEL: ${state.currentModel}`;
                 msgDiv.innerHTML = `<div class="message-bubble">${formatMessage(content, role)}</div>`;
                 els.messagesArea.appendChild(msgDiv);
                 scrollToBottom();
+                updateBottomNavVisibility();
             }
 
             // Configure marked.js once: GitHub-flavored line breaks, no raw HTML passthrough
@@ -1300,10 +1502,6 @@ CURRENT MODEL: ${state.currentModel}`;
 
                 // Fallback if the CDN scripts failed to load.
                 return escapeHtml(text).replace(/\n/g, '<br>');
-            }
-
-            function scrollToBottom() {
-                els.messagesArea.scrollTop = els.messagesArea.scrollHeight;
             }
 
             async function clearConversation() {

@@ -977,6 +977,7 @@ def Processing(userInput: str) -> Any:
     if BasicCmdsSlash(userInput):
         return None
     combined_input = BasicCmdsSkill(userInput)
+    # print(f"cli.py BasicCmdsSkill combined_input: {combined_input}")
     if combined_input:
         userInput = combined_input
         # return None combined_input
@@ -1019,19 +1020,22 @@ def Processing(userInput: str) -> Any:
         modeFramework = GetModeValue("mode-framework")
 
         # Extract skill prompt if present (format: "SKILL_PROMPT\n\n[USER REQUEST]: actual_input")
-        skill_prompt = None
+        # I do not understand this part,
+        # skill_prompt = None
         actual_user_input = userInput
-        if "\n\n[USER REQUEST]: " in userInput:
-            parts = userInput.split("\n\n[USER REQUEST]: ", 1)
-            skill_prompt = parts[0]
-            actual_user_input = parts[1]
+        # if "\n\n[USER REQUEST]: " in userInput:
+        #     parts = userInput.split("\n\n[USER REQUEST]: ", 1)
+        #     skill_prompt = parts[0]
+        #     actual_user_input = parts[1]
 
         if modeFramework == "langchain":
             if GetModeValue("mode-context") == "no":
                 THREAD_ID += 1  # Always changing memory variable
 
+            # print(f"cli.py langchain actual_user_input: {actual_user_input}")
             # UserContext.Main(userInput)
             # return Agent.Main(userInput, THREAD_ID, GetModeValue("mode-llm"))
+            return Agent.Main(actual_user_input, THREAD_ID, GetModeValue("mode-llm"), GetModeValue("mode-stream"))
             return Agent.Main(actual_user_input, THREAD_ID, GetModeValue("mode-llm"), GetModeValue("mode-stream"), skill_prompt)
 
         elif modeFramework == "fabric":
