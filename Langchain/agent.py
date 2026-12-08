@@ -14,6 +14,7 @@ load_dotenv()
 
 from Log.log_utils import PrintFunctionName
 from Log.turn_logger import add_tool_call, add_tool_message, add_usage
+from Langchain.pricing import get_cost_breakdown, format_cost
 
 # Provider-agnostic token counting fallback
 try:
@@ -662,6 +663,45 @@ def PrintPostProcessingLLMVariables(content) -> None:
             print(f"Prompt Eval Time   : {response_metadata.get('prompt_eval_duration', 0) / 1_000_000_000:.2f}s")
             print(f"Load Duration      : {response_metadata.get('load_duration', 0) / 1_000_000_000:.2f}s")
 
+        # --- COST ESTIMATION ---
+        if input_tokens is not None and output_tokens is not None and model_name:
+            # Determine provider from model name or response metadata
+            provider = response_metadata.get('model_provider', '')
+            if not provider:
+                # Infer provider from model name
+                model_lower = model_name.lower()
+                if any(x in model_lower for x in ['gpt', 'o1', 'o3']):
+                    provider = 'openai'
+                elif 'gemini' in model_lower:
+                    provider = 'gemini'
+                elif 'mistral' in model_lower or 'ministral' in model_lower or 'leanstral' in model_lower or 'codestral' in model_lower or 'pixtral' in model_lower:
+                    provider = 'mistral'
+                elif any(x in model_lower for x in ['llama', 'mixtral', 'gemma', 'qwen', 'gpt-oss']):
+                    provider = 'groq'
+                elif 'nemotron' in model_lower:
+                    provider = 'nvidia'
+                elif '/' in model_name and ':' in model_name:
+                    provider = 'openrouter'
+                elif 'deepseek' in model_lower:
+                    provider = 'deepseek'
+                elif 'claude' in model_lower:
+                    provider = 'anthropic'
+                elif 'command' in model_lower:
+                    provider = 'cohere'
+                elif 'sonar' in model_lower:
+                    provider = 'perplexity'
+                elif 'grok' in model_lower:
+                    provider = 'xai'
+                else:
+                    provider = 'local'
+            
+            cost_info = get_cost_breakdown(model_name, provider, input_tokens, output_tokens)
+            print(f"Estimated Cost     : {cost_info['formatted_total_cost']}")
+            print(f"  Input Cost       : {cost_info['formatted_input_cost']}")
+            print(f"  Output Cost      : {cost_info['formatted_output_cost']}")
+            if cost_info['pricing_source'] != 'exact':
+                print(f"  (Pricing source: {cost_info['pricing_source']})")
+
         # --- RECORD TO TURN LOGGER ---
         duration_s = total_duration_ns / 1_000_000_000 if total_duration_ns > 0 else None
         add_usage(input_tokens, output_tokens, total_tokens, duration_s, model_name)
@@ -933,6 +973,42 @@ def PrintLlmMetrics(lastMessage) -> None:
 
     print(f"Prompt Eval Count (tokens): {usage.get('prompt_eval_count', 'N/A')}")
     print(f"Evaluation Count: {usage.get('eval_count', 'N/A')}")
+
+    # --- COST ESTIMATION ---
+    if input_tokens is not None and output_tokens is not None and model_name:
+        # Determine provider from model name
+        model_lower = model_name.lower()
+        if any(x in model_lower for x in ['gpt', 'o1', 'o3']):
+            provider = 'openai'
+        elif 'gemini' in model_lower:
+            provider = 'gemini'
+        elif 'mistral' in model_lower or 'ministral' in model_lower or 'leanstral' in model_lower or 'codestral' in model_lower or 'pixtral' in model_lower:
+            provider = 'mistral'
+        elif any(x in model_lower for x in ['llama', 'mixtral', 'gemma', 'qwen', 'gpt-oss']):
+            provider = 'groq'
+        elif 'nemotron' in model_lower:
+            provider = 'nvidia'
+        elif '/' in model_name and ':' in model_name:
+            provider = 'openrouter'
+        elif 'deepseek' in model_lower:
+            provider = 'deepseek'
+        elif 'claude' in model_lower:
+            provider = 'anthropic'
+        elif 'command' in model_lower:
+            provider = 'cohere'
+        elif 'sonar' in model_lower:
+            provider = 'perplexity'
+        elif 'grok' in model_lower:
+            provider = 'xai'
+        else:
+            provider = 'local'
+        
+        cost_info = get_cost_breakdown(model_name, provider, input_tokens, output_tokens)
+        print(f"Estimated Cost     : {cost_info['formatted_total_cost']}")
+        print(f"  Input Cost       : {cost_info['formatted_input_cost']}")
+        print(f"  Output Cost      : {cost_info['formatted_output_cost']}")
+        if cost_info['pricing_source'] != 'exact':
+            print(f"  (Pricing source: {cost_info['pricing_source']})")
 
     # Record token usage to turn logger
     add_usage(input_tokens, output_tokens, total_tokens, duration_s, model_name)

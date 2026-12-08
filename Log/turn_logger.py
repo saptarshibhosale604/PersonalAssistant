@@ -40,6 +40,9 @@ class TurnRecord:
     duration_s: Optional[float] = None
     model_name: str = ''
     error: Optional[str] = None
+    input_cost: float = 0.0
+    output_cost: float = 0.0
+    total_cost: float = 0.0
 
     def add_tool_call(self, name: str, args: Dict[str, Any]) -> None:
         """Add a tool call to the record."""
@@ -68,6 +71,18 @@ class TurnRecord:
         
         if model_name and not self.model_name:
             self.model_name = model_name
+        
+        # Calculate and accumulate cost
+        if input_tokens is not None and output_tokens is not None and model_name:
+            try:
+                from Langchain.pricing import calculate_cost_by_model
+                cost_info = calculate_cost_by_model(input_tokens, output_tokens, model_name)
+                self.input_cost += cost_info["input_cost"]
+                self.output_cost += cost_info["output_cost"]
+                self.total_cost += cost_info["total_cost"]
+            except Exception:
+                # Silently ignore pricing errors
+                pass
 
     def set_agent_output(self, text: str) -> None:
         """Set the agent's final output text."""
@@ -134,7 +149,7 @@ def _flush_session_to_disk() -> None:
         for turn in _session_turns:
             md_lines.append(f"## Turn {turn['turn_id']}")
             md_lines.append(f"**Timestamp:** `{turn['timestamp']}`  ")
-            md_lines.append(f"**Model:** `{turn['metrics']['model_name']}` | **Duration:** `{turn['metrics']['duration_seconds']}s` | **Tokens:** In `{turn['metrics']['input_tokens']}` / Out `{turn['metrics']['output_tokens']}` (Total: `{turn['metrics']['total_tokens']}`)")
+            md_lines.append(f"**Model:** `{turn['metrics']['model_name']}` | **Duration:** `{turn['metrics']['duration_seconds']}s` | **Tokens:** In `{turn['metrics']['input_tokens']}` / Out `{turn['metrics']['output_tokens']}` (Total: `{turn['metrics']['total_tokens']}`) | **Cost:** `${turn['metrics'].get('total_cost_usd', 0):.6f}`")
             md_lines.append(f"")
             md_lines.append(f"### User Input")
             # md_lines.append(f"```text")
@@ -267,6 +282,9 @@ def end_turn() -> Optional[Dict[str, Any]]:
                 "total_tokens": turn.total_tokens,
                 "tokens_per_second": _format_tokens_per_second(turn.output_tokens, turn.duration_s),
                 "duration_seconds": round(turn.duration_s, 2) if turn.duration_s else 0.0,
+                "input_cost_usd": round(turn.input_cost, 6),
+                "output_cost_usd": round(turn.output_cost, 6),
+                "total_cost_usd": round(turn.total_cost, 6),
             },
             "error": turn.error
         }
