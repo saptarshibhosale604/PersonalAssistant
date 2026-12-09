@@ -107,7 +107,7 @@ def chat():
         
         # Use the same ProcessCLIInput that WAHA bridge uses
         print(f"[WebUI DEBUG] Calling CLI.ProcessCLIInput...", flush=True)
-        response = CLI.ProcessCLIInput(user_message)
+        response = CLI.ProcessCLIInput(user_message, source="web_ui")
         print(f"[WebUI DEBUG] CLI.ProcessCLIInput returned: {repr(response)[:100]}", flush=True)
         
         if response is None:

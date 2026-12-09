@@ -180,7 +180,7 @@ def webhook():
             # Invoke the CLI pipeline (`UI.cli`) as requested by General SSB
             logger.info(f"[WhatsApp CLI Routing] Processing message via UI.cli: {body}")
             print(f"[CLI-INTEGRATION] Dispatching message to cli.py | Case: {detected_case} | Body: {body}")
-            ai_response = CLI.ProcessCLIInput(userInput=body)
+            ai_response = CLI.ProcessCLIInput(userInput=body, source="whatsapp")
             
             if not ai_response:
                 ai_response = "I processed your request, but received no response text."

@@ -31,6 +31,7 @@ class TurnRecord:
     count: int
     user_input: str
     started_at: float
+    source: str = "unknown"  # Origin: "cli", "web_ui", "whatsapp", "api", "test", "unknown"
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     tool_messages: List[Dict[str, Any]] = field(default_factory=list)
     agent_output: str = ''
@@ -149,6 +150,7 @@ def _flush_session_to_disk() -> None:
         for turn in _session_turns:
             md_lines.append(f"## Turn {turn['turn_id']}")
             md_lines.append(f"**Timestamp:** `{turn['timestamp']}`  ")
+            md_lines.append(f"**Source:** `{turn.get('source', 'cli')}`  ")
             md_lines.append(f"**Model:** `{turn['metrics']['model_name']}` | **Duration:** `{turn['metrics']['duration_seconds']}s` | **Tokens:** In `{turn['metrics']['input_tokens']}` / Out `{turn['metrics']['output_tokens']}` (Total: `{turn['metrics']['total_tokens']}`) | **Cost:** `${turn['metrics'].get('total_cost_usd', 0):.6f}`")
             md_lines.append(f"")
             md_lines.append(f"### User Input")
@@ -193,14 +195,15 @@ def _flush_session_to_disk() -> None:
         print(f"[TurnLogger] Failed to write session JSON/MD logs: {e}")
 
 
-def begin_turn(count: int, user_input: str) -> TurnRecord:
+def begin_turn(count: int, user_input: str, source: str = "unknown") -> TurnRecord:
     """Start a new turn record."""
     global _current_turn
     with _turn_lock:
         _current_turn = TurnRecord(
             count=count,
             user_input=user_input,
-            started_at=time.perf_counter()
+            started_at=time.perf_counter(),
+            source=source
         )
     return _current_turn
 
@@ -271,6 +274,7 @@ def end_turn() -> Optional[Dict[str, Any]]:
         turn_dict = {
             "turn_id": turn.count,
             "timestamp": datetime.now(timezone.utc).isoformat(),
+            "source": turn.source,
             "user_input": turn.user_input,
             "tool_calls": turn.tool_calls,
             "tool_messages": processed_tool_messages,

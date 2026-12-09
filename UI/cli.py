@@ -934,7 +934,7 @@ def Input() -> str:
 
 
 @PrintFunctionName
-def Processing(userInput: str) -> Any:
+def Processing(userInput: str, source: str = "unknown") -> Any:
     """Route user input through basic commands or the LLM framework."""
     # PrintFunctionNames("cli Processing...")
     global THREAD_ID, is_terminal_active
@@ -1094,21 +1094,25 @@ def WelcomeUser() -> None:
         Output(assistantOutput)
 
 
-def ProcessCLIInput(userInput: str) -> Any:
+def ProcessCLIInput(userInput: str, source: str = "unknown") -> Any:
     """
-    Programmatic entry point for external bridges (such as WAHA WhatsApp bridge)
+    Programmatic entry point for external bridges (such as WAHA WhatsApp bridge, Web UI)
     to process user input through the CLI processing pipeline.
+
+    Args:
+        userInput: The user's input text
+        source: Origin of the request - "cli", "web_ui", "whatsapp", "api", "test", etc.
     """
     global USER_INPUT_COUNT
     USER_INPUT_COUNT += 1
 
     if userInput and len(userInput.strip()) > 0:
-        print(f"[ProcessCLIInput] Starting turn {USER_INPUT_COUNT}", flush=True)
-        turn = begin_turn(USER_INPUT_COUNT, userInput)
+        print(f"[ProcessCLIInput] Starting turn {USER_INPUT_COUNT} | source: {source}", flush=True)
+        turn = begin_turn(USER_INPUT_COUNT, userInput, source)
         print(f"[ProcessCLIInput] Turn started", flush=True)
         try:
             print(f"[ProcessCLIInput] Calling Processing...", flush=True)
-            assistantOutput = Processing(userInput)
+            assistantOutput = Processing(userInput, source)
             try:
                 print(f"[ProcessCLIInput] Processing returned: {repr(assistantOutput)[:100]}", flush=True)
             except UnicodeEncodeError:
@@ -1152,11 +1156,11 @@ def Main() -> None:
     # if userInput is not None or userInput != "":
     if userInput and len(userInput.strip()) > 0: 
         # Begin turn logging
-        turn = begin_turn(USER_INPUT_COUNT, userInput)
+        turn = begin_turn(USER_INPUT_COUNT, userInput, source="unknown")
         
         try:
             # print(f"userInput before procesing: {userInput}")
-            assistantOutput = Processing(userInput)
+            assistantOutput = Processing(userInput, source="cli")
             if assistantOutput is not None:
                 Output(assistantOutput)
                 # Set agent output for turn logging
