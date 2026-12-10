@@ -979,6 +979,10 @@
             </button>
             <button class="help-btn" id="clearBtn" aria-label="Clear conversation" title="Clear: sends /new, waits for response, then clears screen">CLEAR</button>
             <button class="help-btn" id="helpBtn" aria-label="Show help">HELP</button>
+            <button class="nav-btn" id="resumeBtn" aria-label="Resume session" title="Load a previous session">
+                <span class="nav-icon" aria-hidden="true">⟳</span>
+                <span class="nav-label">RESUME</span>
+            </button>
             <label class="notify-toggle" title="Toggle notification sounds for messages">
                 <input type="checkbox" id="notifyToggle" aria-label="Enable notification sounds">
                 <span class="toggle-track" aria-hidden="true"></span>
@@ -1030,6 +1034,27 @@
         </div>
     </div>
 
+    <!-- Resume Modal -->
+    <div class="modal-overlay" id="resumeModal" role="dialog" aria-modal="true" aria-labelledby="resumeTitle">
+        <div class="modal" style="max-width: 600px;">
+            <h2 id="resumeTitle">RESUME SESSION</h2>
+            <div class="modal-content">
+                <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
+                    Select a session log to load into this conversation.
+                </p>
+                <div id="resumeLogList" style="max-height: 300px; overflow-y: auto;"></div>
+                <div style="margin-top: 12px;">
+                    <input type="text" id="resumeSearch" placeholder="Filter logs..." 
+                           style="width: 100%; padding: 8px; background: #050505; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: var(--font); font-size: 12px;">
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 16px;">
+                <button class="modal-close" id="closeResume" style="flex: 1;">CANCEL</button>
+                <button class="modal-close" id="confirmResume" style="flex: 1; background: var(--accent); border-color: var(--accent); color: var(--bg);" disabled>LOAD SESSION</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         (function() {
             'use strict';
@@ -1039,6 +1064,12 @@
                 isProcessing: false,
                 notifyEnabled: false,
                 audioContext: null
+            };
+
+            const resumeState = {
+                logs: [],
+                selectedLog: null,
+                modalOpen: false
             };
 
             const els = {
@@ -1055,7 +1086,13 @@
                 topNavBtn: document.getElementById('topNavBtn'),
                 bottomNavBar: document.getElementById('bottomNavBar'),
                 lastNavBtn: document.getElementById('lastNavBtn'),
-                upNavBtn: document.getElementById('upNavBtn')
+                upNavBtn: document.getElementById('upNavBtn'),
+                resumeBtn: document.getElementById('resumeBtn'),
+                resumeModal: document.getElementById('resumeModal'),
+                resumeLogList: document.getElementById('resumeLogList'),
+                resumeSearch: document.getElementById('resumeSearch'),
+                closeResume: document.getElementById('closeResume'),
+                confirmResume: document.getElementById('confirmResume')
             };
 
             const HELP_TEXT = `AVAILABLE COMMANDS:
@@ -1260,6 +1297,37 @@ CURRENT MODEL: ${state.currentModel}`;
 
                 // Listen for scroll to show/hide bottom nav
                 els.messagesArea.addEventListener('scroll', updateBottomNavVisibility);
+
+                // Resume button
+                els.resumeBtn.addEventListener('click', () => {
+                    els.resumeModal.classList.add('open');
+                    loadResumeLogs();
+                    els.resumeSearch.focus();
+                });
+
+                // Resume search filter
+                els.resumeSearch.addEventListener('input', (e) => {
+                    renderResumeLogList(e.target.value);
+                });
+
+                // Close resume modal
+                els.closeResume.addEventListener('click', () => {
+                    els.resumeModal.classList.remove('open');
+                    resumeState.selectedLog = null;
+                    els.resumeSearch.value = '';
+                });
+
+                // Confirm resume
+                els.confirmResume.addEventListener('click', confirmResume);
+
+                // Close on overlay click
+                els.resumeModal.addEventListener('click', (e) => {
+                    if (e.target === els.resumeModal) {
+                        els.resumeModal.classList.remove('open');
+                        resumeState.selectedLog = null;
+                        els.resumeSearch.value = '';
+                    }
+                });
             }
 
             // Navigation Functions
@@ -1316,6 +1384,116 @@ CURRENT MODEL: ${state.currentModel}`;
                 // Disable REPLY button if no assistant messages
                 const hasAssistantMessages = messagesArea.querySelectorAll('.message.assistant').length > 0;
                 els.lastNavBtn.disabled = !hasAssistantMessages;
+            }
+
+            // Resume Functions
+            async function loadResumeLogs() {
+                try {
+                    const res = await fetch('/api/session-logs');
+                    const data = await res.json();
+                    resumeState.logs = data.logs || [];
+                    renderResumeLogList();
+                } catch (e) {
+                    console.error('Failed to load session logs:', e);
+                    els.resumeLogList.innerHTML = '<p style="color: var(--text-muted); font-size: 12px;">Failed to load logs.</p>';
+                }
+            }
+
+            function renderResumeLogList(filter = '') {
+                const container = els.resumeLogList;
+                const filtered = resumeState.logs.filter(log => 
+                    log.filename.toLowerCase().includes(filter.toLowerCase())
+                );
+                
+                if (filtered.length === 0) {
+                    container.innerHTML = '<p style="color: var(--text-muted); font-size: 12px;">No matching logs found.</p>';
+                    return;
+                }
+                
+                container.innerHTML = filtered.map(log => `
+                    <div class="resume-log-item" data-filename="${log.filename}" 
+                         style="padding: 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; cursor: pointer; transition: all 0.15s;"
+                         onmouseover="this.style.borderColor='var(--accent)'" 
+                         onmouseout="this.style.borderColor='var(--border)'">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <strong style="color: var(--text); font-size: 12px;">${log.filename}</strong>
+                            <span style="color: var(--text-muted); font-size: 10px;">${log.turns} turns</span>
+                        </div>
+                        <div style="display: flex; gap: 16px; margin-top: 4px; font-size: 10px; color: var(--text-muted);">
+                            <span>Created: ${log.created ? new Date(log.created).toLocaleString() : 'Unknown'}</span>
+                            <span>Modified: ${new Date(log.modified).toLocaleString()}</span>
+                            <span>Size: ${(log.size / 1024).toFixed(1)} KB</span>
+                        </div>
+                    </div>
+                `).join('');
+                
+                // Add click handlers
+                container.querySelectorAll('.resume-log-item').forEach(item => {
+                    item.addEventListener('click', () => selectResumeLog(item.dataset.filename));
+                });
+            }
+
+            function selectResumeLog(filename) {
+                resumeState.selectedLog = filename;
+                document.querySelectorAll('.resume-log-item').forEach(item => {
+                    item.style.background = item.dataset.filename === filename ? 'rgba(0, 212, 170, 0.1)' : 'transparent';
+                    item.style.borderColor = item.dataset.filename === filename ? 'var(--accent)' : 'var(--border)';
+                });
+                els.confirmResume.disabled = false;
+            }
+
+            async function confirmResume() {
+                if (!resumeState.selectedLog) return;
+                
+                const confirmBtn = els.confirmResume;
+                confirmBtn.disabled = true;
+                confirmBtn.textContent = 'LOADING...';
+                
+                try {
+                    const res = await fetch('/api/resume', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ session_log: resumeState.selectedLog })
+                    });
+                    
+                    const data = await res.json();
+                    
+                    if (!res.ok) throw new Error(data.error || 'Resume failed');
+                    
+                    // Close modal
+                    els.resumeModal.classList.remove('open');
+                    resumeState.selectedLog = null;
+                    els.resumeSearch.value = '';
+                    
+                    // Replace current history with loaded history
+                    replaceHistory(data.history);
+                    
+                    // Update session state
+                    state.currentModel = data.mode_llm || state.currentModel;
+                    
+                    // Show success message
+                    appendMessage('assistant', `[SYSTEM] Resumed session: ${resumeState.selectedLog} (${data.turns_loaded} turns loaded)`);
+                    playNotificationSound('assistant');
+                    
+                } catch (e) {
+                    appendMessage('assistant', `[ERROR] Resume failed: ${e.message}`);
+                } finally {
+                    confirmBtn.disabled = false;
+                    confirmBtn.textContent = 'LOAD SESSION';
+                }
+            }
+
+            function replaceHistory(history) {
+                // Clear current messages
+                els.messagesArea.innerHTML = '';
+                els.emptyState.style.display = 'none';
+                
+                // Render loaded history
+                history.forEach(msg => appendMessage(msg.role, msg.content));
+                
+                // Scroll to bottom
+                scrollToBottom();
+                updateBottomNavVisibility();
             }
 
             function autoResizeTextarea() {

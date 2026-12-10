@@ -15,6 +15,9 @@ from pathlib import Path
 from flask import Flask, request, jsonify, render_template, session
 from dotenv import load_dotenv
 
+# Import session resume parser
+import Langchain.sessionResume as sessionResume
+
 # Load environment variables
 env_path = Path(r"E:\WORK\PROJECT\git\PersonalAssistant\CloudPII\EnvVars\.env")
 if env_path.exists():
@@ -36,6 +39,11 @@ app.secret_key = os.getenv("WEB_UI_SECRET_KEY", "rpi-tactical-web-ui-2024")
 WEB_UI_PORT = int(os.getenv("WEB_UI_PORT", 5001)) # Production port
 # WEB_UI_PORT = int(os.getenv("WEB_UI_PORT", 5010)) # Testing port
 DEFAULT_THREAD_ID = 9999  # Web UI gets its own thread namespace
+
+# Session Resume Configuration
+SESSION_LOG_DIR = "./Log/SessionLog"
+MAX_RESUME_LOGS_LISTED = 20
+MAX_RESUME_TURNS = 20  # Should match Langchain/sessionResume.MAX_RESUME_TURNS
 
 # In-memory session store (replace with Redis for production scaling)
 WEB_SESSIONS = {}
@@ -59,6 +67,94 @@ def get_or_create_web_session(session_id: str = None) -> dict:
         "history": []
     }
     return WEB_SESSIONS[new_session_id]
+
+
+def find_matching_log(partial: str) -> str:
+    """
+    Find a session log file matching the given partial name.
+    Mirrors CLI fuzzy matching logic: prefers session_<partial>_ prefix, falls back to substring.
+    """
+    log_dir = SESSION_LOG_DIR
+    if not os.path.exists(log_dir):
+        raise FileNotFoundError(f"Session log directory not found: {log_dir}")
+    
+    log_files = sorted(
+        [f for f in os.listdir(log_dir) if f.endswith((".log", ".json"))],
+        key=lambda x: os.path.getmtime(os.path.join(log_dir, x)),
+        reverse=True
+    )
+    
+    if not log_files:
+        raise FileNotFoundError("No session logs found")
+    
+    # Exact prefix match: session_<partial>_
+    matched = next((f for f in log_files if f.lower().startswith(f"session_{partial}_")), None)
+    if not matched:
+        # Substring match
+        matched = next((f for f in log_files if partial.lower() in f.lower()), None)
+    
+    if not matched:
+        raise FileNotFoundError(f"No session log matching '{partial}'")
+    
+    return os.path.join(log_dir, matched)
+
+
+def load_session_log_to_web_session(log_filename: str, web_session: dict) -> dict:
+    """
+    Load a session log into the web session.
+    Parses the log, seeds agent memory, and updates the web session with new thread_id and history.
+    Returns: {"turns_loaded": int, "history": list, "thread_id": int, "mode_llm": str}
+    """
+    # Resolve log file path (handle both full filename and partial)
+    if os.path.exists(log_filename):
+        log_path = log_filename
+    else:
+        log_path = find_matching_log(log_filename)
+    
+    # Parse turns from the log
+    turns = sessionResume.ParseSessionLog(log_path, maxTurns=MAX_RESUME_TURNS)
+    
+    if not turns:
+        return {
+            "turns_loaded": 0,
+            "history": [],
+            "thread_id": web_session["thread_id"],
+            "mode_llm": web_session["mode_llm"]
+        }
+    
+    # Generate new thread_id (avoid collision with existing sessions)
+    max_thread_id = max([s["thread_id"] for s in WEB_SESSIONS.values()], default=DEFAULT_THREAD_ID)
+    new_thread_id = max_thread_id + 1
+    
+    # Seed agent memory (LangGraph checkpointer)
+    mode_llm = web_session["mode_llm"]
+    turns_seeded = Agent.SeedThreadHistory(new_thread_id, mode_llm, turns)
+    
+    # Convert turns to Web UI history format
+    history = []
+    for user_input, agent_output in turns:
+        history.append({
+            "role": "user",
+            "content": user_input,
+            "timestamp": datetime.now().isoformat()
+        })
+        history.append({
+            "role": "assistant",
+            "content": agent_output,
+            "timestamp": datetime.now().isoformat()
+        })
+    
+    # Update web session
+    web_session["thread_id"] = new_thread_id
+    web_session["history"] = history
+    web_session["message_count"] = len(history) // 2
+    
+    return {
+        "turns_loaded": turns_seeded,
+        "history": history,
+        "thread_id": new_thread_id,
+        "mode_llm": mode_llm
+    }
 
 @app.route("/")
 def index():
@@ -221,6 +317,87 @@ def get_models():
         ],
         "current": get_or_create_web_session(session.get("web_session_id"))["mode_llm"]
     })
+
+
+@app.route("/api/session-logs", methods=["GET"])
+def list_session_logs():
+    """List available session logs for resume dropdown."""
+    log_dir = SESSION_LOG_DIR
+    if not os.path.exists(log_dir):
+        return jsonify({"logs": []})
+    
+    log_files = sorted(
+        [f for f in os.listdir(log_dir) if f.endswith(".json")],
+        key=lambda x: os.path.getmtime(os.path.join(log_dir, x)),
+        reverse=True
+    )
+    
+    logs = []
+    for f in log_files[:MAX_RESUME_LOGS_LISTED]:
+        path = os.path.join(log_dir, f)
+        stat = os.stat(path)
+        # Quick parse for metadata
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as fp:
+                data = json.load(fp)
+            turns_count = len(data.get("turns", []))
+            created = data.get("session_meta", {}).get("created_at", "")
+        except Exception:
+            turns_count = 0
+            created = ""
+        
+        logs.append({
+            "filename": f,
+            "size": stat.st_size,
+            "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+            "created": created,
+            "turns": turns_count
+        })
+    
+    return jsonify({"logs": logs})
+
+
+@app.route("/api/resume", methods=["POST"])
+def resume_session():
+    """
+    Resume a previous session by loading its history into the current web session.
+    Request:  { "session_log": "session_1234_2026-12-09_10-10-38.json" }
+    Response: { "status": "success", "turns_loaded": 15, "history": [...], "thread_id": 10001, "mode_llm": "..." }
+    """
+    data = request.get_json()
+    if not data or "session_log" not in data:
+        return jsonify({"error": "Missing 'session_log' field"}), 400
+    
+    session_log = data["session_log"].strip()
+    if not session_log:
+        return jsonify({"error": "Empty session_log"}), 400
+    
+    # Get or create web session
+    web_session = get_or_create_web_session(session.get("web_session_id"))
+    session["web_session_id"] = web_session["session_id"]
+    
+    try:
+        result = load_session_log_to_web_session(session_log, web_session)
+        
+        return jsonify({
+            "status": "success",
+            "turns_loaded": result["turns_loaded"],
+            "history": result["history"],
+            "thread_id": result["thread_id"],
+            "mode_llm": result["mode_llm"]
+        })
+        
+    except FileNotFoundError as e:
+        return jsonify({"error": str(e)}), 404
+    except Exception as e:
+        logger.exception(f"[WebUI] Error resuming session: {e}")
+        import traceback
+        tb = traceback.format_exc()
+        return jsonify({
+            "error": f"Resume failed: {str(e)}",
+            "traceback": tb
+        }), 500
+
 
 @app.route("/health", methods=["GET"])
 def health():
