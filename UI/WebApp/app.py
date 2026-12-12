@@ -10,13 +10,12 @@ import os
 import sys
 import json
 import uuid
+import base64
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from flask import Flask, request, jsonify, render_template, session
 from dotenv import load_dotenv
-
-# Import session resume parser
-import Langchain.sessionResume as sessionResume
 
 # Load environment variables
 env_path = Path(r"E:\WORK\PROJECT\git\PersonalAssistant\CloudPII\EnvVars\.env")
@@ -25,9 +24,11 @@ if env_path.exists():
 else:
     load_dotenv()  # fallback to local .env
 
-# Add project root to path
+# Add project root to path FIRST
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
+# Import session resume parser
+import Langchain.sessionResume as sessionResume
 import Langchain.agent as Agent
 import UI.cli as CLI
 from Log.custom_logger import logger
@@ -170,6 +171,50 @@ def old_interface():
     session["web_session_id"] = web_session["session_id"]
     return render_template("old.html", session=web_session)
 
+PIPER_DEFAULT_VOICE = "en_US-lessac-medium"
+
+
+def _get_piper_voices():
+    """Piper voice list, sourced from TextToSpeech/textToSpeechPiper.py."""
+    try:
+        from TextToSpeech.textToSpeechPiper import list_available_voices
+        voices = list_available_voices()
+        if voices:
+            return voices
+    except Exception as e:
+        logger.warning(f"[WebUI] Could not load Piper voice list: {e}")
+    return [PIPER_DEFAULT_VOICE]
+
+
+def get_tts_config():
+    """Get TTS configuration from mode config (Piper only for the Web UI)."""
+    try:
+        import UI.cli as CLI
+        modes = CLI.LoadModes() or {}
+        piper_voices = _get_piper_voices()
+
+        voice = modes.get("mode-tts-voice") or PIPER_DEFAULT_VOICE
+        if voice not in piper_voices:
+            voice = PIPER_DEFAULT_VOICE
+
+        return {
+            "enabled": modes.get("mode-output") == "speech",
+            "engine": "piper",
+            "voice": voice,
+            "auto_play": str(modes.get("mode-tts-auto-play", "false")).lower() == "true",
+            "available_voices": piper_voices
+        }
+    except Exception as e:
+        logger.warning(f"[WebUI] Could not load TTS config: {e}")
+        return {
+            "enabled": False,
+            "engine": "piper",
+            "voice": PIPER_DEFAULT_VOICE,
+            "auto_play": False,
+            "available_voices": [PIPER_DEFAULT_VOICE]
+        }
+
+
 @app.route("/api/chat", methods=["POST"])
 def chat():
     """Process user message through the agent pipeline."""
@@ -226,11 +271,19 @@ def chat():
         if len(web_session["history"]) > 100:
             web_session["history"] = web_session["history"][-100:]
         
+        # Get TTS config for this response
+        tts_config = get_tts_config()
+        
         return jsonify({
             "response": str(response),
             "session_id": web_session["session_id"],
             "thread_id": web_session["thread_id"],
-            "message_count": web_session["message_count"]
+            "message_count": web_session["message_count"],
+            "tts_enabled": tts_config["enabled"],
+            "tts_engine": tts_config["engine"],
+            "tts_voice": tts_config["voice"],
+            "tts_auto_play": tts_config["auto_play"],
+            "tts_text": str(response)  # Text to be spoken
         })
         
     except Exception as e:
@@ -249,6 +302,10 @@ def get_session():
     """Get current session info."""
     web_session = get_or_create_web_session(session.get("web_session_id"))
     session["web_session_id"] = web_session["session_id"]
+    
+    # Include TTS configuration
+    tts_config = get_tts_config()
+    
     return jsonify({
         "session_id": web_session["session_id"],
         "thread_id": web_session["thread_id"],
@@ -256,7 +313,8 @@ def get_session():
         "mode_stream": web_session["mode_stream"],
         "mode_context": web_session["mode_context"],
         "message_count": web_session["message_count"],
-        "created_at": web_session["created_at"]
+        "created_at": web_session["created_at"],
+        "tts_config": tts_config
     })
 
 @app.route("/api/session", methods=["POST"])
@@ -397,6 +455,81 @@ def resume_session():
             "error": f"Resume failed: {str(e)}",
             "traceback": tb
         }), 500
+
+
+@app.route("/api/tts", methods=["POST"])
+def tts_synthesize():
+    """Generate TTS audio for web UI playback using backend engines (Piper/gTTS)."""
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "Missing request body"}), 400
+    
+    text = data.get("text", "").strip()
+    voice = (data.get("voice") or PIPER_DEFAULT_VOICE).strip()
+    engine = (data.get("engine") or "piper").strip().lower()
+
+    # Only allow known Piper voices (prevents arbitrary model downloads)
+    if engine == "piper" and voice not in _get_piper_voices():
+        voice = PIPER_DEFAULT_VOICE
+    
+    if not text:
+        return jsonify({"error": "No text provided"}), 400
+    
+    # Limit text length for TTS (prevent abuse)
+    if len(text) > 5000:
+        text = text[:5000] + "... [truncated]"
+    
+    try:
+        if engine == "piper":
+            # Use Piper TTS (local, high quality)
+            from TextToSpeech.textToSpeechPiper import synthesize_to_file
+            
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                temp_path = tmp.name
+            
+            success = synthesize_to_file(text, temp_path, voice_name=voice)
+            if success:
+                with open(temp_path, "rb") as f:
+                    audio_data = base64.b64encode(f.read()).decode('utf-8')
+                os.unlink(temp_path)
+                return jsonify({
+                    "audio_base64": audio_data,
+                    "format": "wav",
+                    "voice": voice,
+                    "engine": "piper"
+                })
+            else:
+                if os.path.exists(temp_path):
+                    os.unlink(temp_path)
+                return jsonify({"error": "Piper synthesis failed"}), 500
+                
+        elif engine == "gtts":
+            # Use gTTS (online, Google voices)
+            from gtts import gTTS
+            
+            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
+                temp_path = tmp.name
+            
+            tts = gTTS(text=text, lang='en', slow=False)
+            tts.save(temp_path)
+            
+            with open(temp_path, "rb") as f:
+                audio_data = base64.b64encode(f.read()).decode('utf-8')
+            os.unlink(temp_path)
+            
+            return jsonify({
+                "audio_base64": audio_data,
+                "format": "mp3",
+                "voice": "gtts-default",
+                "engine": "gtts"
+            })
+            
+        else:
+            return jsonify({"error": f"Unknown TTS engine: {engine}"}), 400
+            
+    except Exception as e:
+        logger.exception(f"[WebUI] TTS synthesis error: {e}")
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route("/health", methods=["GET"])

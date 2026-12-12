@@ -1118,6 +1118,21 @@ def ProcessCLIInput(userInput: str, source: str = "unknown") -> Any:
             except UnicodeEncodeError:
                 safe_repr = repr(assistantOutput)[:100].encode('ascii', 'replace').decode('ascii')
                 print(f"[ProcessCLIInput] Processing returned: {safe_repr}", flush=True)
+            
+            # CRITICAL: For web_ui source, skip Output() to prevent server-side TTS playback
+            # Web UI handles TTS in-browser via the backend Piper /api/tts endpoint
+            if source == "web_ui":
+                if assistantOutput is not None:
+                    set_agent_output(str(assistantOutput))
+                    return assistantOutput
+                else:
+                    from Log.turn_logger import get_current_turn
+                    current_turn = get_current_turn()
+                    if current_turn and not current_turn.agent_output:
+                        current_turn.set_agent_output("(No output or command handled)")
+                    return "(No output or command handled)"
+            
+            # Original behavior for CLI/WhatsApp/other sources - play TTS on server
             if assistantOutput is not None:
                 Output(assistantOutput)
                 set_agent_output(str(assistantOutput))

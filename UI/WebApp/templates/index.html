@@ -965,6 +965,16 @@
         @media (prefers-reduced-motion: reduce) {
             * { animation: none !important; transition: none !important; }
         }
+        /* ---- TTS (Piper only) ---- */
+        .message-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .message-actions .nav-btn { padding: 4px 10px; font-size: 11px; }
+        .message-actions .nav-btn.loading { opacity: 0.6; cursor: wait; }
+        .tts-voice-select {
+            flex: 1; min-width: 150px; max-width: 250px; padding: 4px 8px;
+            background: #050505; border: 1px solid var(--border); border-radius: 6px;
+            color: var(--text); font-family: var(--font); font-size: 11px;
+        }
+        .tts-voice-select:focus-visible { outline: 2px solid var(--accent); }
     </style>
 
 
@@ -1063,7 +1073,13 @@
                 currentModel: 'globalGemini02',
                 isProcessing: false,
                 notifyEnabled: false,
-                audioContext: null
+                audioContext: null,
+                // TTS State (Piper only)
+                ttsEnabled: false,
+                ttsVoice: 'en_US-lessac-medium',
+                availableVoices: [],
+                currentAudio: null,
+                isPlaying: false
             };
 
             const resumeState = {
@@ -1484,7 +1500,9 @@ CURRENT MODEL: ${state.currentModel}`;
             }
 
             function replaceHistory(history) {
-                // Clear current messages
+                // Clear current messages (and stop any playing audio)
+                stopTTS();
+                ttsTexts.clear();
                 els.messagesArea.innerHTML = '';
                 els.emptyState.style.display = 'none';
                 
@@ -1494,6 +1512,150 @@ CURRENT MODEL: ${state.currentModel}`;
                 // Scroll to bottom
                 scrollToBottom();
                 updateBottomNavVisibility();
+            }
+
+            // ============================================================
+            // TTS — PIPER BACKEND ONLY (no Web Speech API)
+            // ============================================================
+            const DEFAULT_PIPER_VOICE = 'en_US-lessac-medium';
+            const TTS_VOICE_STORAGE_KEY = 'rpi_tts_voice';
+            const ttsTexts = new Map();   // message id -> raw text to speak
+            let ttsMsgCounter = 0;
+            let ttsActiveMsg = null;      // msgDiv currently playing/loading
+            let ttsRequestId = 0;         // invalidates stale /api/tts responses
+
+            function populateVoiceSelects() {
+                document.querySelectorAll('.tts-voice-select').forEach(select => {
+                    select.innerHTML = '';
+                    const voices = state.availableVoices.length ? state.availableVoices : [DEFAULT_PIPER_VOICE];
+                    voices.forEach(voice => {
+                        const opt = document.createElement('option');
+                        opt.value = voice;
+                        opt.textContent = (voice === DEFAULT_PIPER_VOICE ? '🎙️ ' + voice + ' (default)' : '🎙️ ' + voice);
+                        select.appendChild(opt);
+                    });
+                    select.value = voices.includes(state.ttsVoice) ? state.ttsVoice : voices[0];
+                });
+            }
+
+            function updateTTSButtons(msgDiv, status) {
+                // status: 'idle' | 'loading' | 'playing'
+                if (!msgDiv) return;
+                const playBtn = msgDiv.querySelector('.tts-play-btn');
+                const stopBtn = msgDiv.querySelector('.tts-stop-btn');
+                if (!playBtn || !stopBtn) return;
+                const label = playBtn.querySelector('.nav-label');
+                playBtn.classList.toggle('loading', status === 'loading');
+                playBtn.disabled = status === 'loading';
+                label.textContent = status === 'loading' ? 'LOADING' : 'PLAY';
+                playBtn.style.display = status === 'playing' ? 'none' : 'inline-flex';
+                stopBtn.style.display = status === 'idle' ? 'none' : 'inline-flex';
+            }
+
+            function stopTTS() {
+                ttsRequestId++; // cancel any in-flight synthesis
+                if (state.currentAudio) {
+                    try { state.currentAudio.pause(); state.currentAudio.src = ''; } catch (e) {}
+                }
+                state.currentAudio = null;
+                state.isPlaying = false;
+                updateTTSButtons(ttsActiveMsg, 'idle');
+                ttsActiveMsg = null;
+            }
+
+            async function playWithPiperTTS(text, voice, msgDiv) {
+                stopTTS(); // only one message plays at a time
+                const myId = ++ttsRequestId;
+                ttsActiveMsg = msgDiv;
+                updateTTSButtons(msgDiv, 'loading');
+
+                try {
+                    const res = await fetch('/api/tts', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text, voice, engine: 'piper' })
+                    });
+                    let data = {};
+                    try { data = await res.json(); } catch (e) { throw new Error('Invalid response from /api/tts (' + res.status + ')'); }
+                    if (!res.ok || data.error) throw new Error(data.error || ('TTS failed with status ' + res.status));
+                    if (myId !== ttsRequestId) return; // user pressed STOP or played another message
+
+                    const mime = data.format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
+                    const audio = new Audio('data:' + mime + ';base64,' + data.audio_base64);
+                    audio.volume = 1.0;
+                    state.currentAudio = audio;
+                    state.isPlaying = true;
+                    updateTTSButtons(msgDiv, 'playing');
+
+                    await new Promise((resolve, reject) => {
+                        audio.onended = resolve;
+                        audio.onerror = () => reject(new Error('Audio playback error'));
+                        audio.play().catch(reject);
+                    });
+                    if (myId === ttsRequestId) stopTTS();
+                } catch (e) {
+                    if (myId === ttsRequestId) stopTTS();
+                    throw e;
+                }
+            }
+
+            function bindTTSButtons(msgDiv) {
+                const playBtn = msgDiv.querySelector('.tts-play-btn');
+                const stopBtn = msgDiv.querySelector('.tts-stop-btn');
+                const voiceSelect = msgDiv.querySelector('.tts-voice-select');
+                if (!playBtn) return;
+
+                playBtn.addEventListener('click', async () => {
+                    const text = ttsTexts.get(playBtn.dataset.ttsId) || '';
+                    if (!text.trim()) return;
+                    const voice = voiceSelect.value || state.ttsVoice || DEFAULT_PIPER_VOICE;
+                    try {
+                        await playWithPiperTTS(text, voice, msgDiv);
+                    } catch (e) {
+                        if (e && e.name === 'NotAllowedError') {
+                            console.warn('Autoplay blocked by browser; click PLAY to listen.');
+                            return;
+                        }
+                        console.error('TTS playback failed:', e);
+                        appendMessage('assistant', '[TTS Error] ' + (e && e.message ? e.message : e), { noTTS: true });
+                    }
+                });
+                stopBtn.addEventListener('click', stopTTS);
+                voiceSelect.addEventListener('change', (e) => {
+                    state.ttsVoice = e.target.value || DEFAULT_PIPER_VOICE;
+                    try { localStorage.setItem(TTS_VOICE_STORAGE_KEY, state.ttsVoice); } catch (err) {}
+                    // keep every dropdown in sync
+                    document.querySelectorAll('.tts-voice-select').forEach(s => { s.value = state.ttsVoice; });
+                });
+            }
+
+            function buildTTSActions(content) {
+                const id = 'tts-' + (++ttsMsgCounter);
+                ttsTexts.set(id, String(content));
+                return `
+                    <div class="message-actions">
+                        <button class="tts-play-btn nav-btn" data-tts-id="${id}" aria-label="Play message as speech" title="Play audio">
+                            <span class="nav-icon">▶</span><span class="nav-label">PLAY</span>
+                        </button>
+                        <button class="tts-stop-btn nav-btn" style="display: none;" aria-label="Stop speech playback" title="Stop audio">
+                            <span class="nav-icon">■</span><span class="nav-label">STOP</span>
+                        </button>
+                        <select class="tts-voice-select" aria-label="Select TTS voice"></select>
+                    </div>`;
+            }
+
+            function refreshTTSControls() {
+                // Add/remove controls on existing assistant messages after config loads
+                document.querySelectorAll('.message.assistant').forEach(msgDiv => {
+                    const has = msgDiv.querySelector('.message-actions');
+                    if (state.ttsEnabled && !has && msgDiv.dataset.ttsText !== undefined && msgDiv.dataset.noTts !== '1') {
+                        msgDiv.insertAdjacentHTML('beforeend', buildTTSActions(msgDiv.dataset.ttsText));
+                        bindTTSButtons(msgDiv);
+                    } else if (!state.ttsEnabled && has) {
+                        has.remove();
+                    }
+                });
+                populateVoiceSelects();
             }
 
             function autoResizeTextarea() {
@@ -1506,7 +1668,23 @@ CURRENT MODEL: ${state.currentModel}`;
                     const res = await fetch('/api/session');
                     const data = await res.json();
                     state.currentModel = data.mode_llm;
+
+                    // Load TTS configuration (Piper only)
+                    if (data.tts_config) {
+                        state.ttsEnabled = !!data.tts_config.enabled;
+                        state.availableVoices = (data.tts_config.available_voices && data.tts_config.available_voices.length)
+                            ? data.tts_config.available_voices : [DEFAULT_PIPER_VOICE];
+                        let voice = data.tts_config.voice;
+                        if (!voice || !state.availableVoices.includes(voice)) voice = DEFAULT_PIPER_VOICE;
+                        try {
+                            const saved = localStorage.getItem(TTS_VOICE_STORAGE_KEY);
+                            if (saved && state.availableVoices.includes(saved)) voice = saved;
+                        } catch (err) {}
+                        state.ttsVoice = voice;
+                    }
+
                     await loadHistory();
+                    refreshTTSControls();
                 } catch (e) {
                     console.error('Session load failed:', e);
                 }
@@ -1611,24 +1789,49 @@ CURRENT MODEL: ${state.currentModel}`;
                     }
                     if (data.error) throw new Error(data.error);
 
-                    appendMessage('assistant', data.response);
+                    // Server's mode-output may have changed since page load
+                    if (typeof data.tts_enabled === 'boolean' && data.tts_enabled !== state.ttsEnabled) {
+                        state.ttsEnabled = data.tts_enabled;
+                        refreshTTSControls();
+                    }
+                    const assistantDiv = appendMessage('assistant', data.response);
                     playNotificationSound('assistant'); // Notify: system replied
+
+                    // Auto-play via Piper when enabled in config (mode-tts-auto-play)
+                    if (data.tts_enabled && state.ttsEnabled && data.tts_auto_play && assistantDiv) {
+                        setTimeout(() => {
+                            const playBtn = assistantDiv.querySelector('.tts-play-btn');
+                            if (playBtn) playBtn.click();
+                        }, 100);
+                    }
                     state.currentModel = data.mode_llm || state.currentModel;
                 } catch (e) {
-                    appendMessage('assistant', `[ERROR] ${e.message}`);
+                    appendMessage('assistant', `[ERROR] ${e.message}`, { noTTS: true });
                 } finally {
                     state.isProcessing = false;
                 }
             }
 
-            function appendMessage(role, content) {
+            function appendMessage(role, content, opts = {}) {
                 const msgDiv = document.createElement('div');
                 msgDiv.className = `message ${role}`;
 
-                msgDiv.innerHTML = `<div class="message-bubble">${formatMessage(content, role)}</div>`;
+                let actionButtons = '';
+                if (role === 'assistant') {
+                    msgDiv.dataset.ttsText = String(content);
+                    if (opts.noTTS) msgDiv.dataset.noTts = '1';
+                    if (state.ttsEnabled && !opts.noTTS) actionButtons = buildTTSActions(content);
+                }
+
+                msgDiv.innerHTML = `<div class="message-bubble">${formatMessage(content, role)}</div>${actionButtons}`;
                 els.messagesArea.appendChild(msgDiv);
+                if (actionButtons) {
+                    bindTTSButtons(msgDiv);
+                    populateVoiceSelects();
+                }
                 scrollToBottom();
                 updateBottomNavVisibility();
+                return msgDiv;
             }
 
             // Configure marked.js once: GitHub-flavored line breaks, no raw HTML passthrough
@@ -1730,6 +1933,8 @@ CURRENT MODEL: ${state.currentModel}`;
                     await new Promise(resolve => setTimeout(resolve, 2000));
 
                     // Step 4: Clear the conversation on screen
+                    stopTTS();
+                    ttsTexts.clear();
                     els.messagesArea.innerHTML = '';
                     els.emptyState.style.display = 'flex';
                     
@@ -1741,7 +1946,7 @@ CURRENT MODEL: ${state.currentModel}`;
                     });
 
                 } catch (e) {
-                    appendMessage('assistant', '[ERROR] Clear failed: ' + e.message);
+                    appendMessage('assistant', '[ERROR] Clear failed: ' + e.message, { noTTS: true });
                 } finally {
                     state.isProcessing = false;
                     els.clearBtn.disabled = false;

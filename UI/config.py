@@ -17,7 +17,10 @@ defaultConfig = {
     'mode-reset': 'now',
     'mode-os': 'windows',
     'mode-skill-detection': 'keyword',
-    'mode-memory-update': 'off'
+    'mode-memory-update': 'off',
+    'mode-tts-engine': 'piper',
+    'mode-tts-voice': 'en_US-lessac-medium',
+    'mode-tts-auto-play': 'false'
 }
 
 modeConfigInitializationJson = {
@@ -132,6 +135,35 @@ modeConfigInitializationJson = {
             'per-session': 'Update user-memory and project-memory at end of session (/new or Ctrl+C)',
             'off': 'Disable automatic memory updates'
         }
+    },
+    'mode-tts-engine': {
+        'current': 'piper',
+        'allowed': {
+            'piper': 'Piper TTS (local, high-quality neural voices)',
+            'gtts': 'Google TTS (online, natural voices, requires internet)'
+        }
+    },
+    'mode-tts-voice': {
+        'current': 'en_US-lessac-medium',
+        'allowed': {
+            'en_US-lessac-medium': 'Piper: Lessac (US male, medium quality)',
+            'en_US-lessac-low': 'Piper: Lessac (US male, low quality, fast)',
+            'en_US-lessac-high': 'Piper: Lessac (US male, high quality)',
+            'en_US-amy-medium': 'Piper: Amy (US female, medium quality)',
+            'en_US-amy-low': 'Piper: Amy (US female, low quality, fast)',
+            'en_US-amy-high': 'Piper: Amy (US female, high quality)',
+            'en_US-kathleen-low': 'Piper: Kathleen (US female, low quality)',
+            'en_US-joe-medium': 'Piper: Joe (US male, medium quality)',
+            'en_GB-alba-medium': 'Piper: Alba (UK female, medium quality)',
+            'en_GB-vctk-medium': 'Piper: VCTK (UK multi-speaker, medium)'
+        }
+    },
+    'mode-tts-auto-play': {
+        'current': 'false',
+        'allowed': {
+            'true': 'Automatically play TTS for each assistant response',
+            'false': 'Manual play only (click PLAY button)'
+        }
     }
 }
 
@@ -147,7 +179,10 @@ presetDevelopment = {
     'mode-reset': 'now',
     'mode-os': 'windows',
     'mode-skill-detection': 'keyword',
-    'mode-memory-update': 'off'
+    'mode-memory-update': 'off',
+    'mode-tts-engine': 'piper',
+    'mode-tts-voice': 'en_US-lessac-medium',
+    'mode-tts-auto-play': 'false'
 }
 
 # Preset 2: Production Mode
@@ -162,7 +197,10 @@ presetProduction = {
     'mode-reset': 'now',
     'mode-os': 'windows',
     'mode-skill-detection': 'hybrid',
-    'mode-memory-update': 'per-session'
+    'mode-memory-update': 'per-session',
+    'mode-tts-engine': 'piper',
+    'mode-tts-voice': 'en_US-lessac-medium',
+    'mode-tts-auto-play': 'true'
 }
 
 # Preset 3: Testing Mode
@@ -177,7 +215,10 @@ presetTesting = {
     'mode-reset': 'now',
     'mode-os': 'windows',
     'mode-skill-detection': 'embedding',
-    'mode-memory-update': 'off'
+    'mode-memory-update': 'off',
+    'mode-tts-engine': 'piper',
+    'mode-tts-voice': 'en_US-lessac-medium',
+    'mode-tts-auto-play': 'false'
 }
 
 PRESETS = {
